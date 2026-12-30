@@ -100,18 +100,9 @@
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Conectando...
         </span>
       </div>
-      <div class="grid grid-cols-2 gap-2">
-        <button id="exportJsonBtn" class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition">
-          <i data-lucide="download" class="w-3.5 h-3.5"></i> Exportar JSON
-        </button>
-        <button id="exportCsvBtn" class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition">
-          <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> CSV
-        </button>
-      </div>
-      <button id="importJsonBtn" class="w-full flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-xs font-medium text-cyan-300 border border-slate-700 transition">
-        <i data-lucide="upload" class="w-3.5 h-3.5"></i> Importar respaldo JSON
+      <button id="exportCsvBtn" class="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition">
+        <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Exportar a Excel (CSV)
       </button>
-      <input id="importJsonInput" type="file" accept="application/json" class="hidden" />
     </div>
   </aside>
 
@@ -214,8 +205,6 @@
       'Aldana Mancilla Pais (Marketing)',
       'Clara Borghesan (MKT)'
     ];
-    const DEFAULT_EXECUTIVES = ['Ejecutivo A', 'Ejecutivo B', 'Ejecutivo C'];
-    const DEFAULT_REFERRERS = ['Colega / Referencia médica', 'Distribuidor regional', 'Evento / Congreso'];
 
     // Imagen SVG embebida de muestra para el seed inicial
     const SAMPLE_PHOTO_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(
@@ -644,95 +633,6 @@
 
     async function seedInitialData() {
       // Deshabilitado para iniciar con la base limpia
-    }
-      state.seeded = true;
-      await seedInitialData();
-    }
-
-    async function seedInitialData() {
-      const c1 = await saveRecord('clients', {
-        name: 'Dr. Martín Echeverría',
-        clinic: 'Instituto de la Visión Belgrano',
-        role: 'Cirujano Oftalmólogo',
-        phone: '+54 9 11 5432-8910',
-        email: 'mecheverria@visionbelgrano.com.ar',
-        city: 'CABA - Belgrano',
-        equipment: 'Microscopio Zeiss OPMI Lumera 700, Lámpara de hendidura Haag-Streit BQ 900',
-        executive: 'Ejecutivo A',
-        referrer: 'Evento / Congreso',
-        tags: ['Microscopio', 'Demo'],
-        notes: 'Muy interesado en visualización 3D y documentación quirúrgica.',
-        createdAt: new Date().toISOString()
-      }, null, true);
-
-      const c2 = await saveRecord('clients', {
-        name: 'Dra. Carolina Méndez',
-        clinic: 'Centro Oftalmológico del Sur',
-        role: 'Directora Médica',
-        phone: '+54 9 11 6789-2214',
-        email: 'cmendez@cosur.com.ar',
-        city: 'La Plata',
-        equipment: 'Lámpara de hendidura Topcon SL-D701, Facoemulsificador Centurion',
-        executive: 'Ejecutivo B',
-        referrer: 'Colega / Referencia médica',
-        tags: ['Lámpara de hendidura', 'Seguimiento'],
-        notes: 'Coloca alto volumen de lentes intraoculares trifocales y tóricas.',
-        createdAt: new Date().toISOString()
-      }, null, true);
-
-      const a1 = await saveRecord('advisories', {
-        clientId: c1,
-        currentEquipment: 'Asesoramiento para complementar Microscopio Zeiss OPMI Lumera 700',
-        productLine: 'Custom Surgical',
-        product: 'Adaptador MicroREC',
-        details: 'Se enviaron especificaciones técnicas del adaptador MicroREC y videos comparativos de grabación en HD con smartphone.',
-        executive: 'Ejecutivo A',
-        referrer: 'Evento / Congreso',
-        status: 'Parcial',
-        tags: ['Microscopio', 'Presupuesto', 'Demo'],
-        date: addDaysISO(-4),
-        nextFollowUp: addDaysISO(2),
-        history: [
-          { date: addDaysISO(-4), text: 'Estadio inicial: Inicio. Reunión de presentación realizada.' },
-          { date: addDaysISO(-2), text: 'Cambio a Parcial: Presupuesto y ficha técnica enviados por WhatsApp.' }
-        ]
-      }, null, true);
-
-      // Guardar foto de muestra en la colección separada registro_fotos
-      await savePhoto(a1, 'advisory', SAMPLE_PHOTO_SVG);
-
-      await saveRecord('advisories', {
-        clientId: c2,
-        currentEquipment: 'Consulta de compatibilidad con Lámpara de hendidura Topcon SL-D701',
-        productLine: 'Oculus Surgical',
-        product: 'Sistema BIOM',
-        details: 'Consulta por sistema de visualización de fondo de ojo BIOM y compatibilidad con su microscopio auxiliar.',
-        executive: 'Ejecutivo B',
-        referrer: 'Colega / Referencia médica',
-        status: 'Inicio',
-        tags: ['Lámpara de hendidura', 'Seguimiento'],
-        date: addDaysISO(-2),
-        nextFollowUp: addDaysISO(5),
-        history: [
-          { date: addDaysISO(-2), text: 'Estadio inicial: Inicio. Consulta recibida.' }
-        ]
-      }, null, true);
-
-      await saveRecord('supports', {
-        clientId: c2,
-        product: 'Lente Intraocular Tórica (Lote #IO-2026-44)',
-        issue: 'Dificultad leve en el despliegue del háptico durante el implante en ojo derecho.',
-        resolution: 'Se revisó técnica de carga del cartucho con la instrumentista, se verificó hidratación y se envió protocolo de revisión al departamento técnico. Caso resuelto sin complicaciones.',
-        executive: 'Ejecutivo B',
-        referrer: 'Colega / Referencia médica',
-        status: 'Resuelto',
-        tags: ['Post-quirúrgico', 'Capacitación', 'Garantía'],
-        date: addDaysISO(-6),
-        history: [
-          { date: addDaysISO(-6), text: 'Estadio inicial: Inicio. Reporte recibido desde quirófano.' },
-          { date: addDaysISO(-5), text: 'Cambio a Resuelto. Capacitación de carga realizada con equipo quirúrgico.' }
-        ]
-      }, null, true);
     }
 
     async function saveListsToStore() {
@@ -2133,7 +2033,7 @@
         importJsonInput.value = '';
       }
     });
-
+    // ---------------- Respaldo: Exportar CSV ----------------
     document.getElementById('exportCsvBtn').addEventListener('click', () => {
       const rows = [['Tipo', 'Fecha', 'Cliente', 'Clínica', 'Línea', 'Producto', 'Estadio', 'Ejecutivo', 'Referido', 'Etiquetas', 'Detalle/Inconveniente', 'Resolución/Motivo']];
       state.advisories.forEach(x => rows.push(['Asesoramiento', x.date, getClientName(x.clientId), getClientClinic(x.clientId), x.productLine, x.product || '', x.status, getEffectiveExecutive(x), getEffectiveReferrer(x), (x.tags || []).join('; '), x.details, x.currentEquipment]));
