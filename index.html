@@ -91,6 +91,10 @@
         <i data-lucide="wrench" class="w-4 h-4"></i>
         <span>Soporte / IOLs y Equipos</span>
       </button>
+      <button data-nav="gmail-inbox" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+        <i data-lucide="mail" class="w-4 h-4"></i>
+        <span>Bandeja Gmail</span>
+      </button>
     </nav>
 
     <div class="p-4 border-t border-slate-800 space-y-2.5">
@@ -242,6 +246,27 @@
       referrers: [...DEFAULT_REFERRERS],
       expandedCards: {}, // { 'clients:<id>': true, 'advisories:<id>': true, 'supports:<id>': true }
       reminderDays: 5, // Umbral configurable de días sin movimiento (5, 7 o 10)
+      gmailWebAppUrl: localStorage.getItem('nisko_gmail_webapp_url') || '',
+      gmailInbox: [
+        {
+          id: 'demo_gmail_1',
+          fecha: '2026-12-30 10:15',
+          remitente: 'Dra. Laura Gómez <lgomez@clinicasur.com>',
+          asunto: 'Consulta por adaptador MicroREC para microscopio',
+          cuerpo: 'Hola Nico, te escribo de Clínica Sur. Queremos evaluar el adaptador MicroREC de Custom Surgical para nuestro microscopio quirúrgico.',
+          procesado: false,
+          isDemo: true
+        },
+        {
+          id: 'demo_gmail_2',
+          fecha: '2026-12-30 11:40',
+          remitente: 'Dr. Martín Silva <msilva@institutoocular.com>',
+          asunto: 'Soporte técnico lente RayOne EMV',
+          cuerpo: 'Buenas tardes, tuvimos una consulta post-quirúrgica con una lente RayOne EMV. ¿Podremos revisar el caso juntos?',
+          procesado: false,
+          isDemo: true
+        }
+      ],
       globalSearch: '',
       filters: {
         clientSearch: '',
@@ -1008,1364 +1033,113 @@
       else if (state.view === 'client-detail') renderClientDetail();
       else if (state.view === 'advisories') renderAdvisories();
       else if (state.view === 'supports') renderSupports();
+      else if (state.view === 'gmail-inbox') renderGmailInbox();
       else if (state.view === 'search') renderGlobalSearch();
       lucide.createIcons();
     }
 
-    // Vista Resultados Buscador Global
-    function renderGlobalSearch() {
-      const q = state.globalSearch.trim().toLowerCase();
-      const matchedClients = state.clients.filter(c =>
-        [c.name, c.clinic, c.role, c.city, c.equipment, c.notes, c.executive, c.referrer, ...(c.tags || [])].some(v => (v || '').toLowerCase().includes(q))
-      );
-      const matchedAdvs = state.advisories.filter(a =>
-        [getClientName(a.clientId), getClientClinic(a.clientId), a.productLine, a.product, a.currentEquipment, a.details, a.status, getEffectiveExecutive(a), getEffectiveReferrer(a), ...(a.tags || [])].some(v => (v || '').toLowerCase().includes(q))
-      );
-      const matchedSups = state.supports.filter(s =>
-        [getClientName(s.clientId), getClientClinic(s.clientId), s.product, s.issue, s.resolution, s.status, getEffectiveExecutive(s), getEffectiveReferrer(s), ...(s.tags || [])].some(v => (v || '').toLowerCase().includes(q))
-      );
-
-      const total = matchedClients.length + matchedAdvs.length + matchedSups.length;
+    // 6. Vista Bandeja Gmail (Integración Google Apps Script)
+    function renderGmailInbox() {
+      const pending = state.gmailInbox.filter(m => !m.procesado);
       mainContainer.innerHTML = `
-        <div>
-          <h2 class="text-2xl font-bold text-slate-900">Resultados para "${escapeHtml(state.globalSearch)}"</h2>
-          <p class="text-sm text-slate-500">${total} coincidencia(s) encontradas en clientes, asesoramientos y soportes.</p>
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-2xl font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="mail" class="w-6 h-6 text-cyan-600"></i> Bandeja Gmail (Apps Script)
+            </h2>
+            <p class="text-sm text-slate-500">Correos etiquetados con <strong>NISKO</strong> en Gmail que aparecen automáticamente para convertir en casos.</p>
+          </div>
+          <button onclick="window.syncGmailInbox()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-medium shadow-sm transition">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i> Sincronizar ahora
+          </button>
         </div>
 
-        ${total === 0 ? `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">No se encontraron resultados. Probá con otro término, etiqueta o estadio.</div>` : ''}
-
-        ${matchedClients.length ? `
-          <div class="space-y-3">
-            <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500">Clientes (${matchedClients.length})</h3>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-              ${matchedClients.map(c => `
-                <div onclick="window.navTo('client-detail', '${c.id}')" class="bg-white p-4 rounded-2xl border border-slate-200 hover:border-cyan-400 cursor-pointer transition">
-                  <p class="font-bold text-slate-900">${escapeHtml(c.name)}</p>
-                  <p class="text-xs text-cyan-700">${escapeHtml(c.clinic)} · ${escapeHtml(c.city || '')}</p>
-                  ${renderTagChips(c.tags)}
-                </div>
-              `).join('')}
-            </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm space-y-2">
+          <label class="block text-xs font-semibold text-slate-600">URL de tu Google Apps Script (Web App)</label>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="gmailUrlInput" type="url" value="${escapeHtml(state.gmailWebAppUrl)}" placeholder="https://script.google.com/macros/s/XXXX/exec" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
+            <button onclick="window.saveGmailWebAppUrl()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium shrink-0">Guardar URL</button>
           </div>
-        ` : ''}
+          <p class="text-[11px] text-slate-400">Mientras no cargues tu URL real, se muestran 2 correos de ejemplo para que pruebes el flujo de conversión.</p>
+        </div>
 
-        ${matchedAdvs.length ? `
-          <div class="space-y-3">
-            <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500">Asesoramientos (${matchedAdvs.length})</h3>
-            ${matchedAdvs.map(a => `
-              <div class="bg-white p-4 rounded-2xl border border-slate-200 flex items-start justify-between gap-3">
+        <div class="space-y-3">
+          ${pending.length === 0 ? `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">No hay correos pendientes de procesar.</div>` : pending.map(m => `
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 space-y-3">
+              <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                 <div class="min-w-0">
                   <div class="flex items-center gap-2 flex-wrap">
-                    <button onclick="window.navTo('client-detail', '${a.clientId}')" class="font-bold text-slate-900 hover:text-cyan-700">${escapeHtml(getClientName(a.clientId))}</button>
-                    <span class="text-xs px-2 py-0.5 rounded bg-cyan-50 text-cyan-800 font-medium">${escapeHtml(a.productLine)}</span>
-                    ${statusBadge(a.status)}
+                    ${m.isDemo ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-100 text-amber-800">Ejemplo</span>` : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-cyan-100 text-cyan-800">Gmail</span>`}
+                    <h3 class="font-bold text-slate-900 text-sm">${escapeHtml(m.asunto)}</h3>
                   </div>
-                  <p class="text-xs text-slate-600 mt-1">${escapeHtml(a.details)}</p>
-                  ${renderTagChips(a.tags)}
+                  <p class="text-xs text-slate-500 mt-1">${escapeHtml(m.remitente)} · ${escapeHtml(m.fecha)}</p>
                 </div>
-                <button onclick="window.openAdvisoryModal('${a.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600"><i data-lucide="pencil" class="w-4 h-4"></i></button>
-              </div>
-            `).join('')}
-          </div>
-        ` : ''}
-
-        ${matchedSups.length ? `
-          <div class="space-y-3">
-            <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500">Soporte / Lentes IO (${matchedSups.length})</h3>
-            ${matchedSups.map(s => `
-              <div class="bg-white p-4 rounded-2xl border border-slate-200 flex items-start justify-between gap-3">
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <button onclick="window.navTo('client-detail', '${s.clientId}')" class="font-bold text-slate-900 hover:text-cyan-700">${escapeHtml(getClientName(s.clientId))}</button>
-                    <span class="text-xs font-medium text-emerald-700">${escapeHtml(s.product)}</span>
-                    ${statusBadge(s.status)}
-                  </div>
-                  <p class="text-xs text-slate-600 mt-1">${escapeHtml(s.issue)}</p>
-                  ${renderTagChips(s.tags)}
-                </div>
-                <button onclick="window.openSupportModal('${s.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600"><i data-lucide="pencil" class="w-4 h-4"></i></button>
-              </div>
-            `).join('')}
-          </div>
-        ` : ''}
-      `;
-    }
-
-    // 1. Vista Dashboard
-    function renderDashboard() {
-      const allRecords = [
-        ...state.advisories.map(a => ({ ...a, _type: 'advisories', _label: 'Asesoramiento' })),
-        ...state.supports.map(s => ({ ...s, _type: 'supports', _label: 'Soporte' }))
-      ];
-
-      const countStage = (st) => allRecords.filter(r => r.status === st).length;
-      const totalRecords = allRecords.length;
-      const pctStage = (st) => totalRecords > 0 ? Math.round((countStage(st) / totalRecords) * 100) : 0;
-      const activeCases = allRecords
-        .filter(r => ['Inicio', 'Parcial', 'En seguimiento'].includes(r.status))
-        .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
-        .slice(0, 8);
-      const staleCases = allRecords.filter(r => isStaleCase(r));
-
-      mainContainer.innerHTML = `
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h2 class="text-2xl font-bold text-slate-900">Inicio / Resumen</h2>
-            <p class="text-sm text-slate-500">Estado de tus clientes, casos por estadio e historial fotográfico.</p>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <button onclick="window.openMessageImporter()" class="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium shadow-sm transition">
-              <i data-lucide="inbox" class="w-4 h-4 text-cyan-400"></i> Importar msg
-            </button>
-            <button onclick="window.openClientModal()" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium shadow-sm transition">
-              <i data-lucide="user-plus" class="w-4 h-4 text-cyan-600"></i> Nuevo Cliente
-            </button>
-          </div>
-        </div>
-
-        <!-- Panel de Recordatorios (Mejora #1) -->
-        <div class="rounded-2xl border ${staleCases.length ? 'bg-amber-50/80 border-amber-200' : 'bg-white border-slate-200/80'} p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div class="flex items-start sm:items-center gap-3">
-            <div class="w-9 h-9 rounded-xl ${staleCases.length ? 'bg-amber-100 text-amber-700' : 'bg-emerald-50 text-emerald-600'} flex items-center justify-center shrink-0">
-              <i data-lucide="${staleCases.length ? 'bell-ring' : 'check-circle-2'}" class="w-5 h-5"></i>
-            </div>
-            <div>
-              <p class="text-sm font-semibold ${staleCases.length ? 'text-amber-900' : 'text-slate-800'}">
-                ${staleCases.length
-                  ? `Tenés ${staleCases.length} caso(s) sin movimiento hace ${state.reminderDays} días o más`
-                  : `¡Todo al día! No hay casos sin movimiento hace ${state.reminderDays}+ días`}
-              </p>
-              <p class="text-xs ${staleCases.length ? 'text-amber-700' : 'text-slate-500'}">
-                ${staleCases.length
-                  ? 'Usá el botón "Contactado hoy" en cada tarjeta para reiniciar el contador.'
-                  : 'Los casos en Inicio, Parcial o En seguimiento se controlan automáticamente.'}
-              </p>
-            </div>
-          </div>
-          <div class="flex items-center gap-2 shrink-0">
-            <label for="reminderDaysSel" class="text-xs font-medium text-slate-600">Avisar cada:</label>
-            <select id="reminderDaysSel" onchange="window.setReminderDays(this.value)" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-cyan-500">
-              <option value="5" ${state.reminderDays === 5 ? 'selected' : ''}>5 días</option>
-              <option value="7" ${state.reminderDays === 7 ? 'selected' : ''}>7 días</option>
-              <option value="10" ${state.reminderDays === 10 ? 'selected' : ''}>10 días</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- KPIs por Estadio -->
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          <div class="bg-sky-50/70 p-4 rounded-2xl border border-sky-200/80 shadow-sm">
-            <div class="flex items-center justify-between gap-2">
-              <p class="text-[11px] font-semibold uppercase tracking-wider text-sky-700">Inicio</p>
-              <span class="text-[11px] font-semibold text-sky-700 bg-sky-100/80 px-2 py-0.5 rounded-full">${pctStage('Inicio')}%</span>
-            </div>
-            <p class="text-2xl font-bold text-slate-900 mt-1.5">${countStage('Inicio')}</p>
-            <div class="w-full h-1.5 bg-sky-100 rounded-full mt-2 overflow-hidden"><div class="h-full bg-sky-500 rounded-full" style="width:${pctStage('Inicio')}%"></div></div>
-          </div>
-          <div class="bg-amber-50/70 p-4 rounded-2xl border border-amber-200/80 shadow-sm">
-            <div class="flex items-center justify-between gap-2">
-              <p class="text-[11px] font-semibold uppercase tracking-wider text-amber-700">Parcial</p>
-              <span class="text-[11px] font-semibold text-amber-700 bg-amber-100/80 px-2 py-0.5 rounded-full">${pctStage('Parcial')}%</span>
-            </div>
-            <p class="text-2xl font-bold text-slate-900 mt-1.5">${countStage('Parcial')}</p>
-            <div class="w-full h-1.5 bg-amber-100 rounded-full mt-2 overflow-hidden"><div class="h-full bg-amber-500 rounded-full" style="width:${pctStage('Parcial')}%"></div></div>
-          </div>
-          <div class="bg-cyan-50/70 p-4 rounded-2xl border border-cyan-200/80 shadow-sm">
-            <div class="flex items-center justify-between gap-2">
-              <p class="text-[11px] font-semibold uppercase tracking-wider text-cyan-700">En seguimiento</p>
-              <span class="text-[11px] font-semibold text-cyan-700 bg-cyan-100/80 px-2 py-0.5 rounded-full">${pctStage('En seguimiento')}%</span>
-            </div>
-            <p class="text-2xl font-bold text-slate-900 mt-1.5">${countStage('En seguimiento')}</p>
-            <div class="w-full h-1.5 bg-cyan-100 rounded-full mt-2 overflow-hidden"><div class="h-full bg-cyan-500 rounded-full" style="width:${pctStage('En seguimiento')}%"></div></div>
-          </div>
-          <div class="bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200/80 shadow-sm">
-            <div class="flex items-center justify-between gap-2">
-              <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">Resuelto</p>
-              <span class="text-[11px] font-semibold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-full">${pctStage('Resuelto')}%</span>
-            </div>
-            <p class="text-2xl font-bold text-slate-900 mt-1.5">${countStage('Resuelto')}</p>
-            <div class="w-full h-1.5 bg-emerald-100 rounded-full mt-2 overflow-hidden"><div class="h-full bg-emerald-500 rounded-full" style="width:${pctStage('Resuelto')}%"></div></div>
-          </div>
-          <div class="bg-slate-100/80 p-4 rounded-2xl border border-slate-200 shadow-sm col-span-2 sm:col-span-1">
-            <div class="flex items-center justify-between gap-2">
-              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-600">Pausado</p>
-              <span class="text-[11px] font-semibold text-slate-600 bg-slate-200/80 px-2 py-0.5 rounded-full">${pctStage('Pausado')}%</span>
-            </div>
-            <p class="text-2xl font-bold text-slate-900 mt-1.5">${countStage('Pausado')}</p>
-            <div class="w-full h-1.5 bg-slate-200 rounded-full mt-2 overflow-hidden"><div class="h-full bg-slate-500 rounded-full" style="width:${pctStage('Pausado')}%"></div></div>
-          </div>
-        </div>
-
-        <!-- Casos activos -->
-        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-          <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-            <h3 class="font-semibold text-slate-900 flex items-center gap-2">
-              <i data-lucide="activity" class="w-4 h-4 text-cyan-600"></i> Casos activos (${activeCases.length})
-            </h3>
-            <span class="text-xs text-slate-400">Inicio · Parcial · En seguimiento</span>
-          </div>
-          <div class="divide-y divide-slate-100">
-            ${activeCases.length === 0 ? `<p class="p-8 text-sm text-slate-400 text-center">No hay casos activos en este momento.</p>` : activeCases.map(item => {
-              const isAdv = item._type === 'advisories';
-              const photos = getRecordPhotos(item);
-              const hist = item.history || [];
-              const expanded = isExpanded(item._type, item.id);
-              return `
-                <div class="p-4 hover:bg-slate-50/70 transition">
-                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div class="min-w-0 flex-1">
-                      <div class="flex items-center gap-2 flex-wrap">
-                        <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${isAdv ? 'bg-cyan-100 text-cyan-800' : 'bg-emerald-100 text-emerald-800'}">${item._label}</span>
-                        <button onclick="window.navTo('client-detail', '${item.clientId}')" class="font-semibold text-sm text-slate-900 hover:text-cyan-700">${escapeHtml(getClientName(item.clientId))}</button>
-                        <span class="text-xs text-slate-400">${formatDate(item.date)}</span>
-                        ${renderReminderBadge(item)}
-                      </div>
-                      <p class="text-xs text-slate-600 mt-1 ${expanded ? 'whitespace-pre-line' : 'line-clamp-1'}">${isAdv ? escapeHtml([item.productLine, item.product, item.currentEquipment, item.details].filter(Boolean).join(' · ')) : escapeHtml([item.product, item.issue].filter(Boolean).join(' · '))}</p>
-                      ${renderTagChips(item.tags)}
-                    </div>
-                    <div class="flex items-center gap-2 shrink-0 flex-wrap justify-end">
-                      ${isStaleCase(item) ? `<button onclick="window.markContactedToday('${item._type}', '${item.id}', event)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200 flex items-center gap-1 transition" title="Registrar contacto hoy y reiniciar reminder"><i data-lucide="check" class="w-3.5 h-3.5"></i> Contactado hoy</button>` : ''}
-                      ${photos.length ? `<span class="text-xs text-slate-500 flex items-center gap-1"><i data-lucide="image" class="w-3.5 h-3.5"></i> ${photos.length}</span>` : ''}
-                      <button onclick="window.toggleCardExpand('${item._type}', '${item.id}', event)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 flex items-center gap-1 transition">
-                        <span>${expanded ? 'Ocultar' : 'Ver más'}</span>
-                        <i data-lucide="${expanded ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
-                      </button>
-                      ${renderStageSelect(item._type, item.id, item.status)}
-                      <button onclick="${isAdv ? `window.openAdvisoryModal('${item.id}')` : `window.openSupportModal('${item.id}')`}" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50" title="Editar">
-                        <i data-lucide="pencil" class="w-4 h-4"></i>
-                      </button>
-                    </div>
-                  </div>
-                  ${expanded ? `
-                    <div class="mt-3 pt-3 border-t border-slate-100 space-y-3">
-                      <div class="flex flex-wrap gap-2">
-                        ${renderExecutiveSelect(item._type, item.id, getEffectiveExecutive(item))}
-                        ${renderReferrerSelect(item._type, item.id, getEffectiveReferrer(item))}
-                      </div>
-                      ${isAdv ? `
-                        <div class="text-xs text-slate-600 space-y-1">
-                          <p><strong>Motivo de contacto:</strong> ${escapeHtml(item.currentEquipment || '—')}</p>
-                          <p><strong>Línea:</strong> ${escapeHtml(item.productLine || '—')} · <strong>Producto:</strong> ${escapeHtml(item.product || '—')}</p>
-                        </div>
-                      ` : `
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
-                          <div class="bg-rose-50/60 border border-rose-100 rounded-xl p-2.5"><strong class="text-rose-700 block mb-0.5">Inconveniente</strong>${escapeHtml(item.issue)}</div>
-                          <div class="bg-emerald-50/60 border border-emerald-100 rounded-xl p-2.5"><strong class="text-emerald-700 block mb-0.5">Resolución</strong>${escapeHtml(item.resolution || 'Pendiente')}</div>
-                        </div>
-                      `}
-                      ${photos.length ? `
-                        <div>
-                          <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">Fotos adjuntas (${photos.length})</p>
-                          <div class="flex flex-wrap gap-3">
-                            ${photos.map((ph, idx) => `
-                              <div class="relative group w-24 h-24 rounded-xl overflow-hidden border border-slate-200 shadow-sm">
-                                <img src="${ph.dataUrl}" onclick="window.openLightbox(this.src)" class="w-full h-full object-cover cursor-pointer hover:opacity-90" alt="Foto adjunta" />
-                                <a href="${ph.dataUrl}" download="oftalmocrm_${item._type}_${idx + 1}.jpg" onclick="event.stopPropagation()" title="Descargar foto" class="absolute bottom-1 right-1 p-1.5 rounded-lg bg-slate-900/75 hover:bg-slate-900 text-white shadow transition">
-                                  <i data-lucide="download" class="w-3.5 h-3.5"></i>
-                                </a>
-                              </div>
-                            `).join('')}
-                          </div>
-                        </div>
-                      ` : `<p class="text-xs text-slate-400">Sin fotos adjuntas en este caso.</p>`}
-                      ${hist.length ? `
-                        <div class="space-y-1">
-                          <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Trazabilidad / Avances</p>
-                          ${hist.map(h => `<p class="text-xs text-slate-600 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100"><span class="font-semibold text-slate-400">${escapeHtml(h.date)}:</span> ${escapeHtml(h.text)}</p>`).join('')}
-                        </div>
-                      ` : ''}
-                    </div>
-                  ` : ''}
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </div>
-      `;
-    }
-
-    // 2. Vista Clientes
-    function renderClients() {
-      const cities = [...new Set(state.clients.map(c => c.city).filter(Boolean))].sort();
-      const allTags = getAllTags();
-      const q = state.filters.clientSearch.toLowerCase();
-      const filtered = state.clients.filter(c => {
-        const matchCity = !state.filters.clientCity || c.city === state.filters.clientCity;
-        const matchTag = !state.filters.clientTag || (c.tags || []).includes(state.filters.clientTag);
-        const matchExec = !state.filters.clientExecutive || (c.executive || '') === state.filters.clientExecutive;
-        const matchRef = !state.filters.clientReferrer || (c.referrer || '') === state.filters.clientReferrer;
-        const matchQ = !q || [c.name, c.clinic, c.role, c.city, c.equipment, c.executive, c.referrer, ...(c.tags || [])].some(v => (v || '').toLowerCase().includes(q));
-        return matchCity && matchTag && matchExec && matchRef && matchQ;
-      });
-
-      mainContainer.innerHTML = `
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h2 class="text-2xl font-bold text-slate-900">Clientes / Contactos</h2>
-            <p class="text-sm text-slate-500">Directorio de profesionales, instituciones, etiquetas y equipamiento.</p>
-          </div>
-          <button onclick="window.openClientModal()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-medium shadow-sm transition">
-            <i data-lucide="user-plus" class="w-4 h-4"></i> Nuevo Cliente
-          </button>
-        </div>
-
-        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-wrap gap-3">
-          <div class="relative flex-1 min-w-[200px]">
-            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-            <input id="clientSearchInput" type="text" value="${escapeHtml(state.filters.clientSearch)}" placeholder="Buscar por nombre, clínica, equipo o etiqueta..." class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
-          </div>
-          <select id="clientCityFilter" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
-            <option value="">Todas las zonas</option>
-            ${cities.map(city => `<option value="${escapeHtml(city)}" ${state.filters.clientCity === city ? 'selected' : ''}>${escapeHtml(city)}</option>`).join('')}
-          </select>
-          <select id="clientTagFilter" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
-            <option value="">Todas las etiquetas</option>
-            ${allTags.map(t => `<option value="${escapeHtml(t)}" ${state.filters.clientTag === t ? 'selected' : ''}>#${escapeHtml(t)}</option>`).join('')}
-          </select>
-          <select id="clientExecFilter" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
-            <option value="">Todos los ejecutivos</option>
-            ${state.executives.map(ex => `<option value="${escapeHtml(ex)}" ${state.filters.clientExecutive === ex ? 'selected' : ''}>${escapeHtml(ex)}</option>`).join('')}
-          </select>
-          <select id="clientRefFilter" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
-            <option value="">Todos los referidos</option>
-            ${state.referrers.map(rf => `<option value="${escapeHtml(rf)}" ${state.filters.clientReferrer === rf ? 'selected' : ''}>${escapeHtml(rf)}</option>`).join('')}
-          </select>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          ${filtered.length === 0 ? `<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-400 text-sm">No se encontraron clientes con esos filtros.</div>` : filtered.map(c => {
-            const advCount = state.advisories.filter(a => a.clientId === c.id).length;
-            const supCount = state.supports.filter(s => s.clientId === c.id).length;
-            const expanded = isExpanded('clients', c.id);
-            return `
-              <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md transition p-5 flex flex-col justify-between gap-4">
-                <div>
-                  <div class="flex items-start justify-between gap-2">
-                    <div class="min-w-0">
-                      <button onclick="window.navTo('client-detail', '${c.id}')" class="font-bold text-slate-900 hover:text-cyan-700 text-left text-base truncate block">${escapeHtml(c.name)}</button>
-                      <p class="text-sm text-cyan-700 font-medium truncate">${escapeHtml(c.clinic)}</p>
-                    </div>
-                    <div class="flex items-center gap-1 shrink-0">
-                      <button onclick="window.toggleCardExpand('clients', '${c.id}', event)" class="px-2 py-1 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 flex items-center gap-1 transition" title="${expanded ? 'Ocultar detalle' : 'Ver más'}">
-                        <span>${expanded ? 'Ocultar' : 'Ver más'}</span>
-                        <i data-lucide="${expanded ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
-                      </button>
-                      <button onclick="event.stopPropagation(); window.openClientModal('${c.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50" title="Editar">
-                        <i data-lucide="pencil" class="w-4 h-4"></i>
-                      </button>
-                    </div>
-                  </div>
-                  <div class="mt-3 space-y-1.5 text-xs text-slate-600">
-                    ${c.role ? `<p class="flex items-center gap-2"><i data-lucide="stethoscope" class="w-3.5 h-3.5 text-slate-400"></i> ${escapeHtml(c.role)}</p>` : ''}
-                    ${c.city ? `<p class="flex items-center gap-2"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400"></i> ${escapeHtml(c.city)}</p>` : ''}
-                    ${c.phone ? `<p class="flex items-center gap-2"><i data-lucide="phone" class="w-3.5 h-3.5 text-slate-400"></i> ${escapeHtml(c.phone)}</p>` : ''}
-                  </div>
-                  <div class="mt-3 flex flex-wrap gap-2">
-                    ${renderExecutiveSelect('clients', c.id, c.executive || '')}
-                    ${renderReferrerSelect('clients', c.id, c.referrer || '')}
-                  </div>
-                  ${getClientContactLinks(c) ? `<div class="mt-2.5">${getClientContactLinks(c)}</div>` : ''}
-                  ${expanded ? `
-                    <div class="mt-3 pt-3 border-t border-slate-100 space-y-2 text-xs text-slate-600">
-                      ${c.email ? `<p class="flex items-center gap-2"><i data-lucide="mail" class="w-3.5 h-3.5 text-slate-400"></i> ${escapeHtml(c.email)}</p>` : ''}
-                      ${c.productType ? `<p class="flex items-center gap-2"><i data-lucide="package" class="w-3.5 h-3.5 text-slate-400"></i> <strong>Tipo de producto:</strong> ${escapeHtml(c.productType)}</p>` : ''}
-                      ${c.equipment ? `<div><p class="font-semibold text-slate-700 mb-0.5">Equipamiento / Insumos actuales:</p><p class="whitespace-pre-line">${escapeHtml(c.equipment)}</p></div>` : ''}
-                      ${c.notes ? `<div><p class="font-semibold text-slate-700 mb-0.5">Notas:</p><p class="whitespace-pre-line">${escapeHtml(c.notes)}</p></div>` : ''}
-                      ${renderTagChips(c.tags)}
-                    </div>
-                  ` : renderTagChips(c.tags)}
-                </div>
-                <div class="flex items-center justify-between pt-3 border-t border-slate-100">
-                  <div class="flex items-center gap-2 text-xs">
-                    <span class="px-2 py-0.5 rounded-md bg-cyan-50 text-cyan-700 font-medium">${advCount} ases.</span>
-                    <span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-medium">${supCount} sop.</span>
-                  </div>
-                  <button onclick="window.navTo('client-detail', '${c.id}')" class="text-xs font-semibold text-slate-700 hover:text-cyan-700 flex items-center gap-1">
-                    Ver historial <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
-                  </button>
+                <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                  <button onclick="window.convertGmailToCase('${m.id}', 'advisory')" class="px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-semibold transition">+ Asesoramiento</button>
+                  <button onclick="window.convertGmailToCase('${m.id}', 'support')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">+ Soporte</button>
+                  <button onclick="window.dismissGmailItem('${m.id}')" class="px-2.5 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500 text-xs font-medium transition">Descartar</button>
                 </div>
               </div>
-            `;
-          }).join('')}
-        </div>
-      `;
-
-      document.getElementById('clientSearchInput').addEventListener('input', (e) => {
-        state.filters.clientSearch = e.target.value;
-        renderClients();
-        const el = document.getElementById('clientSearchInput'); el.focus(); el.setSelectionRange(el.value.length, el.value.length);
-      });
-      document.getElementById('clientCityFilter').addEventListener('change', (e) => { state.filters.clientCity = e.target.value; renderClients(); });
-      document.getElementById('clientTagFilter').addEventListener('change', (e) => { state.filters.clientTag = e.target.value; renderClients(); });
-      document.getElementById('clientExecFilter').addEventListener('change', (e) => { state.filters.clientExecutive = e.target.value; renderClients(); });
-      document.getElementById('clientRefFilter').addEventListener('change', (e) => { state.filters.clientReferrer = e.target.value; renderClients(); });
-    }
-
-    // 3. Vista Detalle de Cliente + Historial Cronológico
-    function renderClientDetail() {
-      const c = state.clients.find(x => x.id === state.selectedClientId);
-      if (!c) { navigate('clients'); return; }
-
-      const advs = state.advisories.filter(a => a.clientId === c.id).map(a => ({ ...a, _col: 'advisories' }));
-      const sups = state.supports.filter(s => s.clientId === c.id).map(s => ({ ...s, _col: 'supports' }));
-      const timeline = [...advs, ...sups].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-
-      mainContainer.innerHTML = `
-        <button onclick="window.navTo('clients')" class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-800 transition">
-          <i data-lucide="arrow-left" class="w-4 h-4"></i> Volver a Clientes
-        </button>
-
-        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
-          <div class="flex flex-col md:flex-row md:items-start justify-between gap-4">
-            <div>
-              <h2 class="text-2xl font-bold text-slate-900">${escapeHtml(c.name)}</h2>
-              <p class="text-base font-medium text-cyan-700">${escapeHtml(c.clinic)}</p>
-              <div class="flex flex-wrap gap-x-5 gap-y-2 mt-3 text-sm text-slate-600">
-                ${c.role ? `<span class="flex items-center gap-1.5"><i data-lucide="stethoscope" class="w-4 h-4 text-slate-400"></i> ${escapeHtml(c.role)}</span>` : ''}
-                ${c.city ? `<span class="flex items-center gap-1.5"><i data-lucide="map-pin" class="w-4 h-4 text-slate-400"></i> ${escapeHtml(c.city)}</span>` : ''}
-                ${c.phone ? `<span class="flex items-center gap-1.5"><i data-lucide="phone" class="w-4 h-4 text-slate-400"></i> ${escapeHtml(c.phone)}</span>` : ''}
-                ${c.email ? `<span class="flex items-center gap-1.5"><i data-lucide="mail" class="w-4 h-4 text-slate-400"></i> ${escapeHtml(c.email)}</span>` : ''}
-              </div>
-              ${renderTagChips(c.tags)}
+              <p class="text-sm text-slate-700 bg-slate-50 border border-slate-100 rounded-xl p-3 whitespace-pre-line">${escapeHtml(m.cuerpo)}</p>
             </div>
-            <div class="flex flex-wrap gap-2">
-              <button onclick="window.openClientModal('${c.id}')" class="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-sm font-medium text-slate-700 flex items-center gap-1.5">
-                <i data-lucide="pencil" class="w-4 h-4"></i> Editar
-              </button>
-              <button onclick="window.openAdvisoryModal(null, '${c.id}')" class="px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-medium flex items-center gap-1.5">
-                <i data-lucide="plus" class="w-4 h-4"></i> Asesoramiento
-              </button>
-              <button onclick="window.openSupportModal(null, '${c.id}')" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium flex items-center gap-1.5">
-                <i data-lucide="wrench" class="w-4 h-4"></i> Soporte
-          ${c.equipment || c.productType ? `
-            <div class="mt-4 pt-4 border-t border-slate-100">
-              ${c.productType ? `<p class="text-xs font-semibold text-cyan-700 mb-1">Tipo de producto: ${escapeHtml(c.productType)}</p>` : ''}
-              ${c.equipment ? `
-                <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Equipamiento / Insumos actuales</p>
-                <p class="text-sm text-slate-800">${escapeHtml(c.equipment)}</p>
-              ` : ''}
-            </div>
-          ` : ''}
-          ${c.notes ? `
-            <div class="mt-3">
-              <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Notas</p>
-              <p class="text-sm text-slate-600">${escapeHtml(c.notes)}</p>
-            </div>
-          ` : ''}
-        </div>
-
-        <div class="space-y-4">
-          <h3 class="text-lg font-bold text-slate-900">Historial cronológico (${timeline.length})</h3>
-          ${timeline.length === 0 ? `<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-400">Todavía no hay registros para este cliente.</div>` : `
-            <div class="space-y-4">
-              ${timeline.map(item => {
-                const isAdv = item._col === 'advisories';
-                const photos = getRecordPhotos(item);
-                const hist = item.history || [];
-                return `
-                  <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-                      <div class="flex items-center gap-2 flex-wrap">
-                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${isAdv ? 'bg-cyan-100 text-cyan-800' : 'bg-emerald-100 text-emerald-800'}">
-                          ${isAdv ? 'Asesoramiento' : 'Soporte Lente IO'}
-                        </span>
-                        ${statusBadge(item.status)}
-                        <span class="text-xs text-slate-500">${formatDate(item.date)}</span>
-                      </div>
-                      <div class="flex items-center gap-2">
-                        ${renderStageSelect(item._col, item.id, item.status)}
-                        <button onclick="window.addQuickNote('${item._col}', '${item.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50" title="Agregar nota de avance">
-                          <i data-lucide="message-square-plus" class="w-4 h-4"></i>
-                        </button>
-                        <button onclick="${isAdv ? `window.openAdvisoryModal('${item.id}')` : `window.openSupportModal('${item.id}')`}" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-slate-100">
-                          <i data-lucide="pencil" class="w-4 h-4"></i>
-                        </button>
-                      </div>
-                    </div>
-                    ${isAdv ? `
-                      <p class="text-sm font-semibold text-slate-900">${escapeHtml(item.productLine)}${item.product ? ` · <span class="text-cyan-700">${escapeHtml(item.product)}</span>` : ''}</p>
-                      <p class="text-xs text-slate-500 mt-0.5"><strong>Motivo de contacto:</strong> ${escapeHtml(item.currentEquipment)}</p>
-                      <p class="text-sm text-slate-600 mt-1.5 whitespace-pre-line">${escapeHtml(item.details)}</p>
-                    ` : `
-                      <p class="text-sm font-semibold text-slate-900">${escapeHtml(item.product)}</p>
-                      <p class="text-xs font-semibold text-rose-700 mt-2">Inconveniente:</p>
-                      <p class="text-sm text-slate-600 whitespace-pre-line">${escapeHtml(item.issue)}</p>
-                      <p class="text-xs font-semibold text-emerald-700 mt-2">Intervención / Resolución:</p>
-                      <p class="text-sm text-slate-600 whitespace-pre-line">${escapeHtml(item.resolution)}</p>
-                    `}
-                    ${renderTagChips(item.tags)}
-                    ${photos.length > 0 ? `
-                      <div class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap gap-2">
-                        ${photos.map((ph, idx) => `
-                          <div class="relative w-20 h-20 rounded-xl overflow-hidden border border-slate-200">
-                            <img src="${ph.dataUrl}" onclick="window.openLightbox(this.src)" class="w-full h-full object-cover cursor-pointer hover:opacity-90 transition" alt="Foto adjunta" />
-                            <a href="${ph.dataUrl}" download="oftalmocrm_foto_${idx + 1}.jpg" onclick="event.stopPropagation()" title="Descargar foto" class="absolute bottom-1 right-1 p-1 rounded-md bg-slate-900/75 hover:bg-slate-900 text-white shadow transition">
-                              <i data-lucide="download" class="w-3 h-3"></i>
-                            </a>
-                          </div>
-                        `).join('')}
-                      </div>
-                    ` : ''}
-                    ${hist.length ? `
-                      <div class="mt-3 pt-3 border-t border-slate-100 space-y-1">
-                        <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Trazabilidad / Avances</p>
-                        ${hist.map(h => `<p class="text-xs text-slate-600"><span class="text-slate-400 font-medium">${escapeHtml(h.date)}:</span> ${escapeHtml(h.text)}</p>`).join('')}
-                      </div>
-                    ` : ''}
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          `}
+          `).join('')}
         </div>
       `;
     }
 
-    // 4. Vista Asesoramientos
-    function renderAdvisories() {
-      const allTags = getAllTags();
-      const q = state.filters.advisorySearch.toLowerCase();
-      const filtered = state.advisories.filter(a => {
-        const cName = getClientName(a.clientId).toLowerCase();
-        const cClinic = getClientClinic(a.clientId).toLowerCase();
-        const effExec = getEffectiveExecutive(a);
-        const effRef = getEffectiveReferrer(a);
-        const matchLine = !state.filters.advisoryLine || a.productLine === state.filters.advisoryLine;
-        const matchStatus = !state.filters.advisoryStatus || a.status === state.filters.advisoryStatus;
-        const matchTag = !state.filters.advisoryTag || (a.tags || []).includes(state.filters.advisoryTag);
-        const matchExec = !state.filters.advisoryExecutive || effExec === state.filters.advisoryExecutive;
-        const matchRef = !state.filters.advisoryReferrer || effRef === state.filters.advisoryReferrer;
-        const matchQ = !q || cName.includes(q) || cClinic.includes(q) || effExec.toLowerCase().includes(q) || effRef.toLowerCase().includes(q) || (a.currentEquipment || '').toLowerCase().includes(q) || (a.details || '').toLowerCase().includes(q) || (a.tags || []).some(t => t.toLowerCase().includes(q));
-        return matchLine && matchStatus && matchTag && matchExec && matchRef && matchQ;
-      });
-
-      mainContainer.innerHTML = `
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h2 class="text-2xl font-bold text-slate-900">Asesoramientos Comerciales</h2>
-            <p class="text-sm text-slate-500">Complementos de Custom Surgical, Oculus Surgical y otras líneas.</p>
-          </div>
-          <button onclick="window.openAdvisoryModal()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-medium shadow-sm transition">
-            <i data-lucide="plus" class="w-4 h-4"></i> Nuevo Asesoramiento
-          </button>
-        </div>
-
-        ${renderStageSummaryBar(state.advisories, state.filters.advisoryStatus, 'window.setAdvStageFilter')}
-
-        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-wrap gap-3">
-          <div class="relative flex-1 min-w-[200px]">
-            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-            <input id="advSearch" type="text" value="${escapeHtml(state.filters.advisorySearch)}" placeholder="Buscar cliente, equipo, detalle o etiqueta..." class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
-          </div>
-          <select id="advLine" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
-            <option value="">Todas las líneas</option>
-            ${PRODUCT_LINES.map(l => `<option value="${escapeHtml(l)}" ${state.filters.advisoryLine === l ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}
-          </select>
-          <select id="advTag" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
-            <option value="">Todas las etiquetas</option>
-            ${allTags.map(t => `<option value="${escapeHtml(t)}" ${state.filters.advisoryTag === t ? 'selected' : ''}>#${escapeHtml(t)}</option>`).join('')}
-          </select>
-          <select id="advExec" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
-            <option value="">Todos los ejecutivos</option>
-            ${state.executives.map(ex => `<option value="${escapeHtml(ex)}" ${state.filters.advisoryExecutive === ex ? 'selected' : ''}>${escapeHtml(ex)}</option>`).join('')}
-          </select>
-          <select id="advRef" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
-            <option value="">Todos los referidos</option>
-            ${state.referrers.map(rf => `<option value="${escapeHtml(rf)}" ${state.filters.advisoryReferrer === rf ? 'selected' : ''}>${escapeHtml(rf)}</option>`).join('')}
-          </select>
-        </div>
-
-        <div class="space-y-4">
-          ${filtered.length === 0 ? `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">No hay asesoramientos para mostrar.</div>` : filtered.map(a => {
-            const photos = getRecordPhotos(a);
-            const hist = a.history || [];
-            const expanded = isExpanded('advisories', a.id);
-            return `
-              <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 transition hover:shadow-md">
-                <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                  <div class="min-w-0 flex-1">
-                    <div class="flex items-center gap-2 flex-wrap">
-                      <button onclick="window.navTo('client-detail', '${a.clientId}')" class="font-bold text-slate-900 hover:text-cyan-700">${escapeHtml(getClientName(a.clientId))}</button>
-                      <span class="text-xs text-slate-400">· ${escapeHtml(getClientClinic(a.clientId))}</span>
-                    </div>
-                    <div class="mt-2 flex items-center gap-2 flex-wrap">
-                      <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-cyan-50 text-cyan-800 border border-cyan-100">${escapeHtml(a.productLine)}</span>
-                      ${statusBadge(a.status)}
-                      <span class="text-xs text-slate-500">Fecha: ${formatDate(a.date)}</span>
-                      ${a.nextFollowUp ? `<span class="text-xs text-emerald-700 font-medium">Seg.: ${formatDate(a.nextFollowUp)}</span>` : ''}
-                      ${renderReminderBadge(a)}
-                      ${photos.length ? `<span class="text-xs text-slate-500 inline-flex items-center gap-1"><i data-lucide="image" class="w-3.5 h-3.5"></i> ${photos.length}</span>` : ''}
-                    </div>
-                    <div class="mt-2.5 flex flex-wrap gap-2">
-                      ${renderExecutiveSelect('advisories', a.id, getEffectiveExecutive(a))}
-                      ${renderReferrerSelect('advisories', a.id, getEffectiveReferrer(a))}
-                    </div>
-                    <p class="text-xs text-slate-500 mt-2"><strong>Motivo de contacto:</strong> ${escapeHtml(a.currentEquipment)}${a.product ? ` · <strong>Producto:</strong> ${escapeHtml(a.product)}` : ''}</p>
-                    <p class="text-sm text-slate-700 mt-1 ${expanded ? 'whitespace-pre-line' : 'line-clamp-2'}">${escapeHtml(a.details)}</p>
-                    ${renderTagChips(a.tags)}
-                  </div>
-                  <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-                    ${isStaleCase(a) ? `<button onclick="window.markContactedToday('advisories', '${a.id}', event)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200 flex items-center gap-1 transition" title="Registrar contacto hoy"><i data-lucide="check" class="w-3.5 h-3.5"></i> Contactado</button>` : ''}
-                    <button onclick="window.toggleCardExpand('advisories', '${a.id}', event)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 flex items-center gap-1 transition">
-                      <span>${expanded ? 'Ocultar' : 'Ver más'}</span>
-                      <i data-lucide="${expanded ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
-                    </button>
-                    ${renderStageSelect('advisories', a.id, a.status)}
-                    <button onclick="event.stopPropagation(); window.addQuickNote('advisories', '${a.id}')" class="p-2 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50" title="Agregar avance"><i data-lucide="message-square-plus" class="w-4 h-4"></i></button>
-                    <button onclick="event.stopPropagation(); window.openAdvisoryModal('${a.id}')" class="p-2 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50" title="Editar"><i data-lucide="pencil" class="w-4 h-4"></i></button>
-                    <button onclick="event.stopPropagation(); window.confirmDelete('advisories', '${a.id}')" class="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Eliminar"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
-                  </div>
-                </div>
-                ${expanded ? `
-                  <div class="mt-4 pt-4 border-t border-slate-100 space-y-4">
-                    ${photos.length ? `
-                      <div>
-                        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Galería de fotos (${photos.length})</p>
-                        <div class="flex flex-wrap gap-3">
-                          ${photos.map((ph, idx) => `
-                            <div class="relative w-28 h-28 rounded-xl overflow-hidden border border-slate-200 shadow-sm">
-                              <img src="${ph.dataUrl}" onclick="window.openLightbox(this.src)" class="w-full h-full object-cover cursor-pointer hover:opacity-90" alt="Foto asesoramiento" />
-                              <a href="${ph.dataUrl}" download="oftalmocrm_asesoramiento_${idx + 1}.jpg" onclick="event.stopPropagation()" title="Descargar foto" class="absolute bottom-1.5 right-1.5 p-1.5 rounded-lg bg-slate-900/75 hover:bg-slate-900 text-white shadow transition">
-                                <i data-lucide="download" class="w-3.5 h-3.5"></i>
-                              </a>
-                            </div>
-                          `).join('')}
-                        </div>
-                      </div>
-                    ` : `<p class="text-xs text-slate-400">Sin fotos adjuntas en este registro.</p>`}
-                    <div>
-                      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Historial de cambios / avances (${hist.length})</p>
-                      ${hist.length ? `<div class="space-y-1.5">${hist.map(h => `<p class="text-xs text-slate-600 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100"><span class="font-semibold text-slate-400">${escapeHtml(h.date)}:</span> ${escapeHtml(h.text)}</p>`).join('')}</div>` : `<p class="text-xs text-slate-400">Sin cambios registrados aún.</p>`}
-                    </div>
-                  </div>
-                ` : ''}
-              </div>
-            `;
-          }).join('')}
-        </div>
-      `;
-
-      document.getElementById('advSearch').addEventListener('input', (e) => {
-        state.filters.advisorySearch = e.target.value;
-        renderAdvisories();
-        const el = document.getElementById('advSearch'); el.focus(); el.setSelectionRange(el.value.length, el.value.length);
-      });
-      document.getElementById('advLine').addEventListener('change', (e) => { state.filters.advisoryLine = e.target.value; renderAdvisories(); });
-      document.getElementById('advTag').addEventListener('change', (e) => { state.filters.advisoryTag = e.target.value; renderAdvisories(); });
-      document.getElementById('advExec').addEventListener('change', (e) => { state.filters.advisoryExecutive = e.target.value; renderAdvisories(); });
-      document.getElementById('advRef').addEventListener('change', (e) => { state.filters.advisoryReferrer = e.target.value; renderAdvisories(); });
-    }
-
-    window.setAdvStageFilter = (st) => { state.filters.advisoryStatus = st; renderAdvisories(); };
-
-    // 5. Vista Soporte / Lentes Intraoculares
-    function renderSupports() {
-      const allTags = getAllTags();
-      const q = state.filters.supportSearch.toLowerCase();
-      const filtered = state.supports.filter(s => {
-        const cName = getClientName(s.clientId).toLowerCase();
-        const effExec = getEffectiveExecutive(s);
-        const effRef = getEffectiveReferrer(s);
-        const matchStatus = !state.filters.supportStatus || s.status === state.filters.supportStatus;
-        const matchTag = !state.filters.supportTag || (s.tags || []).includes(state.filters.supportTag);
-        const matchExec = !state.filters.supportExecutive || effExec === state.filters.supportExecutive;
-        const matchRef = !state.filters.supportReferrer || effRef === state.filters.supportReferrer;
-        const matchQ = !q || cName.includes(q) || effExec.toLowerCase().includes(q) || effRef.toLowerCase().includes(q) || (s.product || '').toLowerCase().includes(q) || (s.issue || '').toLowerCase().includes(q) || (s.resolution || '').toLowerCase().includes(q) || (s.tags || []).some(t => t.toLowerCase().includes(q));
-        return matchStatus && matchTag && matchExec && matchRef && matchQ;
-      });
-
-      mainContainer.innerHTML = `
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h2 class="text-2xl font-bold text-slate-900">Soporte / Lentes Intraoculares</h2>
-            <p class="text-sm text-slate-500">Registro de incidencias, intervenciones técnicas y resoluciones.</p>
-          </div>
-          <button onclick="window.openSupportModal()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-sm transition">
-            <i data-lucide="plus" class="w-4 h-4"></i> Nuevo Caso de Soporte
-          </button>
-        </div>
-
-        ${renderStageSummaryBar(state.supports, state.filters.supportStatus, 'window.setSupStageFilter')}
-
-        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-wrap gap-3">
-          <div class="relative flex-1 min-w-[200px]">
-            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-            <input id="supSearch" type="text" value="${escapeHtml(state.filters.supportSearch)}" placeholder="Buscar cliente, lente, descripción o etiqueta..." class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
-          </div>
-          <select id="supTag" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
-            <option value="">Todas las etiquetas</option>
-            ${allTags.map(t => `<option value="${escapeHtml(t)}" ${state.filters.supportTag === t ? 'selected' : ''}>#${escapeHtml(t)}</option>`).join('')}
-          </select>
-          <select id="supExec" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
-            <option value="">Todos los ejecutivos</option>
-            ${state.executives.map(ex => `<option value="${escapeHtml(ex)}" ${state.filters.supportExecutive === ex ? 'selected' : ''}>${escapeHtml(ex)}</option>`).join('')}
-          </select>
-          <select id="supRef" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
-            <option value="">Todos los referidos</option>
-            ${state.referrers.map(rf => `<option value="${escapeHtml(rf)}" ${state.filters.supportReferrer === rf ? 'selected' : ''}>${escapeHtml(rf)}</option>`).join('')}
-          </select>
-        </div>
-
-        <div class="space-y-4">
-          ${filtered.length === 0 ? `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">No hay casos de soporte para mostrar.</div>` : filtered.map(s => {
-            const photos = getRecordPhotos(s);
-            const hist = s.history || [];
-            const expanded = isExpanded('supports', s.id);
-            return `
-              <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 transition hover:shadow-md">
-                <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                  <div class="min-w-0 flex-1">
-                    <div class="flex items-center gap-2 flex-wrap">
-                      <button onclick="window.navTo('client-detail', '${s.clientId}')" class="font-bold text-slate-900 hover:text-cyan-700">${escapeHtml(getClientName(s.clientId))}</button>
-                      <span class="text-xs text-slate-400">· ${escapeHtml(getClientClinic(s.clientId))}</span>
-                    </div>
-                    <div class="mt-2 flex items-center gap-2 flex-wrap">
-                      ${statusBadge(s.status)}
-                      <span class="text-xs text-slate-500">Fecha: ${formatDate(s.date)}</span>
-                      <span class="text-xs font-medium text-slate-700">Producto: ${escapeHtml(s.product)}</span>
-                      ${renderReminderBadge(s)}
-                      ${photos.length ? `<span class="text-xs text-slate-500 inline-flex items-center gap-1"><i data-lucide="image" class="w-3.5 h-3.5"></i> ${photos.length}</span>` : ''}
-                    </div>
-                    <div class="mt-2.5 flex flex-wrap gap-2">
-                      ${renderExecutiveSelect('supports', s.id, getEffectiveExecutive(s))}
-                      ${renderReferrerSelect('supports', s.id, getEffectiveReferrer(s))}
-                    </div>
-                    <div class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
-                      <div class="bg-rose-50/60 border border-rose-100 rounded-xl p-3">
-                        <p class="text-xs font-semibold text-rose-700 mb-1">Inconveniente</p>
-                        <p class="text-sm text-slate-700 ${expanded ? 'whitespace-pre-line' : 'line-clamp-2'}">${escapeHtml(s.issue)}</p>
-                      </div>
-                      <div class="bg-emerald-50/60 border border-emerald-100 rounded-xl p-3">
-                        <p class="text-xs font-semibold text-emerald-700 mb-1">Intervención y resolución</p>
-                        <p class="text-sm text-slate-700 ${expanded ? 'whitespace-pre-line' : 'line-clamp-2'}">${escapeHtml(s.resolution || 'Pendiente de resolución')}</p>
-                      </div>
-                    </div>
-                    ${renderTagChips(s.tags)}
-                  </div>
-                  <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-                    ${isStaleCase(s) ? `<button onclick="window.markContactedToday('supports', '${s.id}', event)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200 flex items-center gap-1 transition" title="Registrar contacto hoy"><i data-lucide="check" class="w-3.5 h-3.5"></i> Contactado</button>` : ''}
-                    <button onclick="window.toggleCardExpand('supports', '${s.id}', event)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 flex items-center gap-1 transition">
-                      <span>${expanded ? 'Ocultar' : 'Ver más'}</span>
-                      <i data-lucide="${expanded ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
-                    </button>
-                    ${renderStageSelect('supports', s.id, s.status)}
-                    <button onclick="event.stopPropagation(); window.addQuickNote('supports', '${s.id}')" class="p-2 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50" title="Agregar avance"><i data-lucide="message-square-plus" class="w-4 h-4"></i></button>
-                    <button onclick="event.stopPropagation(); window.openSupportModal('${s.id}')" class="p-2 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50" title="Editar"><i data-lucide="pencil" class="w-4 h-4"></i></button>
-                    <button onclick="event.stopPropagation(); window.confirmDelete('supports', '${s.id}')" class="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Eliminar"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
-                  </div>
-                </div>
-                ${expanded ? `
-                  <div class="mt-4 pt-4 border-t border-slate-100 space-y-4">
-                    ${photos.length ? `
-                      <div>
-                        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Galería de fotos (${photos.length})</p>
-                        <div class="flex flex-wrap gap-3">
-                          ${photos.map((ph, idx) => `
-                            <div class="relative w-28 h-28 rounded-xl overflow-hidden border border-slate-200 shadow-sm">
-                              <img src="${ph.dataUrl}" onclick="window.openLightbox(this.src)" class="w-full h-full object-cover cursor-pointer hover:opacity-90" alt="Foto soporte" />
-                              <a href="${ph.dataUrl}" download="oftalmocrm_soporte_${idx + 1}.jpg" onclick="event.stopPropagation()" title="Descargar foto" class="absolute bottom-1.5 right-1.5 p-1.5 rounded-lg bg-slate-900/75 hover:bg-slate-900 text-white shadow transition">
-                                <i data-lucide="download" class="w-3.5 h-3.5"></i>
-                              </a>
-                            </div>
-                          `).join('')}
-                        </div>
-                      </div>
-                    ` : `<p class="text-xs text-slate-400">Sin fotos adjuntas en este caso.</p>`}
-                    <div>
-                      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Historial de cambios / avances (${hist.length})</p>
-                      ${hist.length ? `<div class="space-y-1.5">${hist.map(h => `<p class="text-xs text-slate-600 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100"><span class="font-semibold text-slate-400">${escapeHtml(h.date)}:</span> ${escapeHtml(h.text)}</p>`).join('')}</div>` : `<p class="text-xs text-slate-400">Sin cambios registrados aún.</p>`}
-                    </div>
-                  </div>
-                ` : ''}
-              </div>
-            `;
-          }).join('')}
-        </div>
-      `;
-
-      document.getElementById('supSearch').addEventListener('input', (e) => {
-        state.filters.supportSearch = e.target.value;
-        renderSupports();
-        const el = document.getElementById('supSearch'); el.focus(); el.setSelectionRange(el.value.length, el.value.length);
-      });
-      document.getElementById('supTag').addEventListener('change', (e) => { state.filters.supportTag = e.target.value; renderSupports(); });
-      document.getElementById('supExec').addEventListener('change', (e) => { state.filters.supportExecutive = e.target.value; renderSupports(); });
-      document.getElementById('supRef').addEventListener('change', (e) => { state.filters.supportReferrer = e.target.value; renderSupports(); });
-    }
-
-    window.setSupStageFilter = (st) => { state.filters.supportStatus = st; renderSupports(); };
-    window.navTo = navigate;
-
-    // ---------------- Widgets reutilizables: Etiquetas y Fotos ----------------
-    function renderTagSelectorHtml() {
-      return `
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1.5">Etiquetas (independientes de la marca)</label>
-          <div id="selectedTagsContainer" class="flex flex-wrap gap-1.5 mb-2"></div>
-          <div class="flex gap-2 mb-2">
-            <input id="customTagInput" type="text" placeholder="Crear etiqueta personalizada..." class="flex-1 px-3 py-1.5 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-cyan-500 outline-none" />
-            <button type="button" id="addCustomTagBtn" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium">+ Agregar</button>
-          </div>
-          <div id="suggestedTagsContainer" class="flex flex-wrap gap-1"></div>
-        </div>
-      `;
-    }
-
-    function setupTagSelector(root, initialTags = []) {
-      let tags = [...initialTags];
-      const selectedBox = root.querySelector('#selectedTagsContainer');
-      const suggestedBox = root.querySelector('#suggestedTagsContainer');
-      const input = root.querySelector('#customTagInput');
-      const addBtn = root.querySelector('#addCustomTagBtn');
-
-      function draw() {
-        selectedBox.innerHTML = tags.length === 0
-          ? `<span class="text-xs text-slate-400">Sin etiquetas asignadas.</span>`
-          : tags.map((t, idx) => `
-            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-100 text-cyan-800 text-xs font-medium">
-              #${escapeHtml(t)}
-              <button type="button" data-idx="${idx}" class="rm-tag text-cyan-700 hover:text-rose-600 font-bold ml-0.5">×</button>
-            </span>
-          `).join('');
-        selectedBox.querySelectorAll('.rm-tag').forEach(btn => {
-          btn.addEventListener('click', () => { tags.splice(Number(btn.dataset.idx), 1); draw(); });
-        });
-
-        suggestedBox.innerHTML = SUGGESTED_TAGS.filter(t => !tags.includes(t)).map(t => `
-          <button type="button" data-tag="${escapeHtml(t)}" class="sug-tag px-2 py-0.5 rounded-md bg-slate-100 hover:bg-cyan-50 hover:text-cyan-700 text-slate-600 text-[11px] font-medium transition">+ ${escapeHtml(t)}</button>
-        `).join('');
-        suggestedBox.querySelectorAll('.sug-tag').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const val = btn.dataset.tag;
-            if (!tags.includes(val)) { tags.push(val); draw(); }
-          });
-        });
-      }
-
-      function addCustom() {
-        const val = input.value.trim();
-        if (val && !tags.includes(val)) {
-          tags.push(val);
-          input.value = '';
-          draw();
-        }
-      }
-      addBtn.addEventListener('click', addCustom);
-      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } });
-
-      draw();
-      return () => tags;
-    }
-
-    function setupPhotoUploader(root, existingPhotoObjs = []) {
-      let existing = [...existingPhotoObjs];
-      let removedIds = [];
-      let newDataUrls = [];
-
-      const input = root.querySelector('#photoInput');
-      const preview = root.querySelector('#photoPreview');
-
-      function draw() {
-        const existingHtml = existing.map((ph, idx) => `
-          <div class="relative w-20 h-20">
-            <img src="${ph.dataUrl}" onclick="window.openLightbox(this.src)" class="w-20 h-20 object-cover rounded-xl border border-slate-200 cursor-pointer" />
-            <button type="button" data-type="existing" data-idx="${idx}" class="rm-photo absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white text-xs flex items-center justify-center shadow hover:bg-rose-700">×</button>
-          </div>
-        `).join('');
-
-        const newHtml = newDataUrls.map((src, idx) => `
-          <div class="relative w-20 h-20">
-            <img src="${src}" onclick="window.openLightbox(this.src)" class="w-20 h-20 object-cover rounded-xl border-2 border-cyan-400 cursor-pointer" />
-            <button type="button" data-type="new" data-idx="${idx}" class="rm-photo absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white text-xs flex items-center justify-center shadow hover:bg-rose-700">×</button>
-          </div>
-        `).join('');
-
-        preview.innerHTML = existingHtml + newHtml;
-        preview.querySelectorAll('.rm-photo').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const idx = Number(btn.dataset.idx);
-            if (btn.dataset.type === 'existing') {
-              const [removed] = existing.splice(idx, 1);
-              if (removed && !removed.legacy) removedIds.push(removed.id);
-            } else {
-              newDataUrls.splice(idx, 1);
-            }
-            draw();
-          });
-        });
-      }
-      draw();
-
-      input.addEventListener('change', async (e) => {
-        const files = Array.from(e.target.files || []);
-        for (const f of files) {
-          try {
-            const compressed = await compressImage(f, 900, 0.72);
-            newDataUrls.push(compressed);
-          } catch (err) {
-            showToast('No se pudo procesar una imagen', 'error');
-          }
-        }
-        input.value = '';
-        draw();
-      });
-
-      return () => ({ newDataUrls, removedIds });
-    }
-
-    // ---------------- Modales CRUD ----------------
-    window.openClientModal = function(id = null) {
-      const c = id ? state.clients.find(x => x.id === id) : {};
-      openModal(id ? 'Editar Cliente' : 'Nuevo Cliente / Contacto', `
-        <form id="clientForm" class="space-y-4">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Nombre y apellido *</label>
-              <input name="name" required value="${escapeHtml(c.name || '')}" placeholder="Ej. Dr. Juan Pérez" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Clínica / Institución</label>
-              <input name="clinic" value="${escapeHtml(c.clinic || '')}" placeholder="Ej. Instituto de la Visión" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Teléfono / WhatsApp</label>
-              <input name="phone" value="${escapeHtml(c.phone || '')}" placeholder="Ej. +54 9 11 1234-5678" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Email</label>
-              <input name="email" type="email" value="${escapeHtml(c.email || '')}" placeholder="Ej. doctor@clinica.com" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Especialidad / Rol</label>
-              <input name="role" value="${escapeHtml(c.role || '')}" placeholder="Ej. Cirujano, Director médico, Compras..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Ciudad / Zona</label>
-              <input name="city" value="${escapeHtml(c.city || '')}" placeholder="Ej. CABA, Córdoba, Rosario..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Ejecutivo de cuentas asignado</label>
-              <select name="executive" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
-                <option value="">Sin asignar</option>
-                ${[...new Set([...state.executives, ...(c.executive ? [c.executive] : [])])].map(ex => `<option value="${escapeHtml(ex)}" ${c.executive === ex ? 'selected' : ''}>${escapeHtml(ex)}</option>`).join('')}
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Acercado por / Referido</label>
-              <select name="referrer" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
-                <option value="">Directo / Sin referido</option>
-                ${[...new Set([...state.referrers, ...(c.referrer ? [c.referrer] : [])])].map(rf => `<option value="${escapeHtml(rf)}" ${c.referrer === rf ? 'selected' : ''}>${escapeHtml(rf)}</option>`).join('')}
-              </select>
-            </div>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Tipo de producto</label>
-            <select name="productType" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
-              <option value="">Seleccionar...</option>
-              ${['Equipamiento', 'Insumo', 'Lente intraocular', 'Equipamiento e Insumos', 'Otro'].map(tp => `<option value="${escapeHtml(tp)}" ${c.productType === tp ? 'selected' : ''}>${escapeHtml(tp)}</option>`).join('')}
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Equipamiento / Insumos actuales (microscopio, lámpara, lentes, marca/modelo)</label>
-            <textarea name="equipment" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none">${escapeHtml(c.equipment || '')}</textarea>
-          </div>
-          ${renderTagSelectorHtml()}
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Notas generales</label>
-            <textarea name="notes" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none">${escapeHtml(c.notes || '')}</textarea>
-          </div>
-          <div class="flex justify-between items-center pt-3 border-t border-slate-100">
-            ${id ? `<button type="button" id="delClientBtn" class="px-3 py-2 rounded-xl text-rose-600 hover:bg-rose-50 text-sm font-medium">Eliminar</button>` : '<div></div>'}
-            <div class="flex gap-2">
-              <button type="button" onclick="document.getElementById('modalCloseBtn').click()" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50">Cancelar</button>
-              <button type="submit" class="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-medium">Guardar</button>
-            </div>
-          </div>
-        </form>
-      `, (root) => {
-        const getTags = setupTagSelector(root, c.tags || []);
-        if (id) {
-          root.querySelector('#delClientBtn').addEventListener('click', () => {
-            closeModal();
-            window.confirmDelete('clients', id, () => navigate('clients'));
-          });
-        }
-        root.querySelector('#clientForm').addEventListener('submit', async (e) => {
-          e.preventDefault();
-          const fd = new FormData(e.target);
-          await saveRecord('clients', {
-            name: fd.get('name').trim(),
-            clinic: fd.get('clinic').trim(),
-            role: fd.get('role').trim(),
-            city: fd.get('city').trim(),
-            phone: fd.get('phone').trim(),
-            email: fd.get('email').trim(),
-            executive: fd.get('executive') || '',
-            referrer: fd.get('referrer') || '',
-            productType: fd.get('productType') || '',
-            equipment: fd.get('equipment').trim(),
-            tags: getTags(),
-            notes: fd.get('notes').trim(),
-            updatedAt: new Date().toISOString()
-          }, id);
-          closeModal();
-        });
-      });
+    window.saveGmailWebAppUrl = function() {
+      const val = (document.getElementById('gmailUrlInput')?.value || '').trim();
+      state.gmailWebAppUrl = val;
+      localStorage.setItem('nisko_gmail_webapp_url', val);
+      showToast('URL de Google Apps Script guardada');
     };
 
-    window.openAdvisoryModal = function(id = null, presetClientId = null, presetData = null) {
-      if (state.clients.length === 0) {
-        showToast('Primero creá un cliente para vincular el asesoramiento', 'info');
+    window.syncGmailInbox = async function() {
+      if (!state.gmailWebAppUrl) {
+        showToast('Pegá primero la URL de tu Google Apps Script (mostrando ejemplo)', 'info');
+        return;
+      }
+      try {
+        const res = await fetch(state.gmailWebAppUrl);
+        const data = await res.json();
+        if (data && Array.isArray(data.items)) {
+          state.gmailInbox = data.items;
+          showToast(`Sincronizado: ${data.items.filter(x => !x.procesado).length} correo(s) pendiente(s)`);
+          render();
+        } else {
+          showToast('La respuesta del script no tiene el formato esperado', 'error');
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('No se pudo conectar con la URL de Apps Script', 'error');
+      }
+    };
+
+    window.convertGmailToCase = function(msgId, type) {
+      const msg = state.gmailInbox.find(x => x.id === msgId);
+      if (!msg) return;
+      msg.procesado = true;
+      const text = `${msg.asunto}\n\n${msg.cuerpo}`;
+      const lower = text.toLowerCase();
+      const matchedLine = PRODUCT_LINES.find(l => l !== 'Otro' && lower.includes(l.toLowerCase())) || 'Custom Surgical';
+      const cid = state.clients.length ? state.clients[0].id : null;
+      if (!cid) {
+        showToast('Primero creá un cliente para vincular este correo', 'info');
         window.openClientModal();
         return;
       }
-      const a = id
-        ? state.advisories.find(x => x.id === id)
-        : { clientId: presetClientId || state.clients[0].id, productLine: 'Custom Surgical', status: 'Inicio', date: todayISO(), tags: [], history: [], ...(presetData || {}) };
-      const existingPhotos = id ? getRecordPhotos(a) : [];
-      openModal(id ? 'Editar Asesoramiento' : 'Nuevo Asesoramiento', `
-        <form id="advForm" class="space-y-4">
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Cliente *</label>
-            <select name="clientId" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
-              ${state.clients.map(c => `<option value="${c.id}" ${a.clientId === c.id ? 'selected' : ''}>${escapeHtml(c.name)} (${escapeHtml(c.clinic)})</option>`).join('')}
-            </select>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Motivo de contacto *</label>
-              <input name="currentEquipment" required value="${escapeHtml(a.currentEquipment || '')}" placeholder="Ej. Soporte, capacitación, complemento de equipo..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Línea</label>
-              <select name="productLine" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
-                ${PRODUCT_LINES.map(l => `<option value="${escapeHtml(l)}" ${a.productLine === l ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}
-              </select>
-            </div>
-            <div class="sm:col-span-2">
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Producto</label>
-              <input name="product" value="${escapeHtml(a.product || '')}" placeholder="Ej. Adaptador MicroREC, Sistema BIOM, Lente IO..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Ejecutivo de cuentas asignado</label>
-              <select name="executive" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
-                <option value="">Sin asignar</option>
-                ${[...new Set([...state.executives, ...(getEffectiveExecutive(a) ? [getEffectiveExecutive(a)] : [])])].map(ex => `<option value="${escapeHtml(ex)}" ${getEffectiveExecutive(a) === ex ? 'selected' : ''}>${escapeHtml(ex)}</option>`).join('')}
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Acercado por / Referido</label>
-              <select name="referrer" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
-                <option value="">Directo / Sin referido</option>
-                ${[...new Set([...state.referrers, ...(getEffectiveReferrer(a) ? [getEffectiveReferrer(a)] : [])])].map(rf => `<option value="${escapeHtml(rf)}" ${getEffectiveReferrer(a) === rf ? 'selected' : ''}>${escapeHtml(rf)}</option>`).join('')}
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Fecha</label>
-              <input name="date" type="date" value="${escapeHtml(a.date || todayISO())}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Próximo seguimiento</label>
-              <input name="nextFollowUp" type="date" value="${escapeHtml(a.nextFollowUp || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
-            </div>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Estadio actual</label>
-            <select name="status" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
-              ${STAGES.map(st => `<option value="${st}" ${a.status === st ? 'selected' : ''}>${st}</option>`).join('')}
-            </select>
-          </div>
-          ${renderTagSelectorHtml()}
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Detalles enviados / notas</label>
-            <textarea name="details" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none">${escapeHtml(a.details || '')}</textarea>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Fotos adjuntas (se conservan permanentemente)</label>
-            <input id="photoInput" type="file" accept="image/*" capture="environment" multiple class="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-cyan-50 file:text-cyan-700 hover:file:bg-cyan-100" />
-            <div id="photoPreview" class="flex flex-wrap gap-2 mt-3"></div>
-          </div>
-          <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
-            <button type="button" onclick="document.getElementById('modalCloseBtn').click()" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50">Cancelar</button>
-            <button type="submit" class="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-medium">Guardar</button>
-          </div>
-        </form>
-      `, (root) => {
-        const getTags = setupTagSelector(root, a.tags || []);
-        const getPhotoChanges = setupPhotoUploader(root, existingPhotos);
-        root.querySelector('#advForm').addEventListener('submit', async (e) => {
-          e.preventDefault();
-          const fd = new FormData(e.target);
-          const newStatus = fd.get('status');
-          const history = Array.isArray(a.history) ? [...a.history] : [];
-          if (!id) history.push({ date: nowLabel(), text: `Creado en estadio: ${newStatus}` });
-          else if (a.status !== newStatus) history.push({ date: nowLabel(), text: `Estadio cambiado a: ${newStatus}` });
-
-          const recordId = await saveRecord('advisories', {
-            clientId: fd.get('clientId'),
-            currentEquipment: fd.get('currentEquipment').trim(),
-            productLine: fd.get('productLine'),
-            product: fd.get('product').trim(),
-            executive: fd.get('executive') || '',
-            referrer: fd.get('referrer') || '',
-            date: fd.get('date'),
-            nextFollowUp: fd.get('nextFollowUp'),
-            status: newStatus,
-            tags: getTags(),
-            details: fd.get('details').trim(),
-            history
-          }, id);
-
-          const { newDataUrls, removedIds } = getPhotoChanges();
-          for (const rid of removedIds) await deletePhoto(rid);
-          for (const url of newDataUrls) await savePhoto(recordId, 'advisory', url);
-          closeModal();
-          render();
-        });
-      });
-    };
-
-    window.openSupportModal = function(id = null, presetClientId = null, presetData = null) {
-      if (state.clients.length === 0) {
-        showToast('Primero creá un cliente para vincular el soporte', 'info');
-        window.openClientModal();
-        return;
+      if (type === 'advisory') {
+        window.openAdvisoryModal(null, cid, { productLine: matchedLine, currentEquipment: msg.asunto, details: text });
+      } else {
+        window.openSupportModal(null, cid, { product: matchedLine !== 'Otro' ? matchedLine : '', issue: text });
       }
-      const s = id
-        ? state.supports.find(x => x.id === id)
-        : { clientId: presetClientId || state.clients[0].id, status: 'Inicio', date: todayISO(), tags: [], history: [], ...(presetData || {}) };
-      const existingPhotos = id ? getRecordPhotos(s) : [];
-      openModal(id ? 'Editar Caso de Soporte' : 'Nuevo Caso de Soporte (Lente IO)', `
-        <form id="supForm" class="space-y-4">
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Cliente *</label>
-            <select name="clientId" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
-              ${state.clients.map(c => `<option value="${c.id}" ${s.clientId === c.id ? 'selected' : ''}>${escapeHtml(c.name)} (${escapeHtml(c.clinic)})</option>`).join('')}
-            </select>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Producto / Lente intraocular *</label>
-              <input name="product" required value="${escapeHtml(s.product || '')}" placeholder="Ej. Lente IO Tórica / Lote" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Fecha</label>
-              <input name="date" type="date" value="${escapeHtml(s.date || todayISO())}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Ejecutivo de cuentas asignado</label>
-              <select name="executive" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
-                <option value="">Sin asignar</option>
-                ${[...new Set([...state.executives, ...(getEffectiveExecutive(s) ? [getEffectiveExecutive(s)] : [])])].map(ex => `<option value="${escapeHtml(ex)}" ${getEffectiveExecutive(s) === ex ? 'selected' : ''}>${escapeHtml(ex)}</option>`).join('')}
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Acercado por / Referido</label>
-              <select name="referrer" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
-                <option value="">Directo / Sin referido</option>
-                ${[...new Set([...state.referrers, ...(getEffectiveReferrer(s) ? [getEffectiveReferrer(s)] : [])])].map(rf => `<option value="${escapeHtml(rf)}" ${getEffectiveReferrer(s) === rf ? 'selected' : ''}>${escapeHtml(rf)}</option>`).join('')}
-              </select>
-            </div>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Estadio actual</label>
-            <select name="status" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
-              ${STAGES.map(st => `<option value="${st}" ${s.status === st ? 'selected' : ''}>${st}</option>`).join('')}
-            </select>
-          </div>
-          ${renderTagSelectorHtml()}
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Descripción del inconveniente *</label>
-            <textarea name="issue" required rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">${escapeHtml(s.issue || '')}</textarea>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Intervención realizada y resolución final</label>
-            <textarea name="resolution" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">${escapeHtml(s.resolution || '')}</textarea>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Fotos adjuntas (se conservan permanentemente)</label>
-            <input id="photoInput" type="file" accept="image/*" capture="environment" multiple class="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100" />
-            <div id="photoPreview" class="flex flex-wrap gap-2 mt-3"></div>
-          </div>
-          <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
-            <button type="button" onclick="document.getElementById('modalCloseBtn').click()" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50">Cancelar</button>
-            <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium">Guardar</button>
-          </div>
-        </form>
-      `, (root) => {
-        const getTags = setupTagSelector(root, s.tags || []);
-        const getPhotoChanges = setupPhotoUploader(root, existingPhotos);
-        root.querySelector('#supForm').addEventListener('submit', async (e) => {
-          e.preventDefault();
-          const fd = new FormData(e.target);
-          const newStatus = fd.get('status');
-          const history = Array.isArray(s.history) ? [...s.history] : [];
-          if (!id) history.push({ date: nowLabel(), text: `Creado en estadio: ${newStatus}` });
-          else if (s.status !== newStatus) history.push({ date: nowLabel(), text: `Estadio cambiado a: ${newStatus}` });
-
-          const recordId = await saveRecord('supports', {
-            clientId: fd.get('clientId'),
-            product: fd.get('product').trim(),
-            executive: fd.get('executive') || '',
-            referrer: fd.get('referrer') || '',
-            date: fd.get('date'),
-            status: newStatus,
-            tags: getTags(),
-            issue: fd.get('issue').trim(),
-            resolution: fd.get('resolution').trim(),
-            history
-          }, id);
-
-          const { newDataUrls, removedIds } = getPhotoChanges();
-          for (const rid of removedIds) await deletePhoto(rid);
-          for (const url of newDataUrls) await savePhoto(recordId, 'support', url);
-          closeModal();
-          render();
-        });
-      });
-    };
-
-    // Modal de confirmación sin alert/confirm nativos
-    window.confirmDelete = function(colName, id, afterFn = null) {
-      openModal('Confirmar eliminación', `
-        <p class="text-sm text-slate-600">¿Seguro que querés eliminar este registro y sus fotos asociadas? Esta acción no se puede deshacer.</p>
-        <div class="flex justify-end gap-2 mt-5">
-          <button type="button" onclick="document.getElementById('modalCloseBtn').click()" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50">Cancelar</button>
-          <button type="button" id="confirmDelAction" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium">Sí, eliminar</button>
-        </div>
-      `, (root) => {
-        root.querySelector('#confirmDelAction').addEventListener('click', async () => {
-          await deleteRecord(colName, id);
-          closeModal();
-          if (afterFn) afterFn();
-        });
-      });
-    };
-
-    // ---------------- Respaldo: Exportar CSV ----------------
-    document.getElementById('exportCsvBtn').addEventListener('click', () => {
-      const rows = [['Tipo', 'Fecha', 'Cliente', 'Clínica', 'Línea', 'Producto', 'Estadio', 'Ejecutivo', 'Referido', 'Etiquetas', 'Detalle/Inconveniente', 'Resolución/Motivo']];
-      state.advisories.forEach(x => rows.push(['Asesoramiento', x.date, getClientName(x.clientId), getClientClinic(x.clientId), x.productLine, x.product || '', x.status, getEffectiveExecutive(x), getEffectiveReferrer(x), (x.tags || []).join('; '), x.details, x.currentEquipment]));
-      state.supports.forEach(x => rows.push(['Soporte', x.date, getClientName(x.clientId), getClientClinic(x.clientId), '', x.product, x.status, getEffectiveExecutive(x), getEffectiveReferrer(x), (x.tags || []).join('; '), x.issue, x.resolution]));
-      const csv = rows.map(r => r.map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(',')).join('\n');
-      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `oftalmocrm_historial_${todayISO()}.csv`;
-      a.click();
-      showToast('Historial CSV descargado');
-    });
-
-    // Arrancar
-    async function saveRecord(colName, data, id = null, silent = false) {
-      const finalId = id || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'id_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7));
-      const payload = { ...data, updatedAt: data.updatedAt || new Date().toISOString(), id: finalId };
-      const idx = state[colName].findIndex(x => x.id === finalId);
-      if (idx >= 0) state[colName][idx] = payload;
-      else state[colName].push(payload);
-      sortState();
-      await idbPut(colName, payload);
-      if (cloudAvailable && db && currentUser) {
-        try {
-          const toCloud = { ...data };
-          delete toCloud.id;
-          await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, colName, finalId), toCloud, { merge: true });
-        } catch (err) {
-          console.error('Error guardando en la nube:', err);
-          setSyncBadge('local');
-        }
-      }
-      if (!silent) showToast(id ? 'Registro actualizado' : 'Registro creado');
-      return finalId;
-    }
-
-    async function deleteRecord(colName, id) {
-      state[colName] = state[colName].filter(x => x.id !== id);
-      await idbDelete(colName, id);
-      const relatedPhotos = state.photos.filter(p => p.recordId === id);
-      for (const ph of relatedPhotos) await deletePhoto(ph.id);
-      if (cloudAvailable && db && currentUser) {
-        try {
-          await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, colName, id));
-        } catch (err) { console.error('Error eliminando en la nube:', err); }
-      }
-      showToast('Registro eliminado');
       render();
-    }
+    };
 
-    async function savePhoto(recordId, recordType, dataUrl) {
-      const photoId = (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'ph_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7));
-      const photoObj = { id: photoId, recordId, recordType, dataUrl, createdAt: new Date().toISOString() };
-      state.photos.push(photoObj);
-      await idbPut('registro_fotos', photoObj);
-      if (cloudAvailable && db && currentUser) {
-        try {
-          await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'registro_fotos', photoId), photoObj);
-        } catch (err) { console.error('Error guardando foto:', err); }
-      }
-      return photoId;
-    }
-
-    async function deletePhoto(photoId) {
-      state.photos = state.photos.filter(p => p.id !== photoId);
-      await idbDelete('registro_fotos', photoId);
-      if (cloudAvailable && db && currentUser) {
-        try {
-          await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'registro_fotos', photoId));
-        } catch (err) { console.error('Error eliminando foto:', err); }
-      }
-    }
-
-    function getRecordPhotos(record) {
-      if (!record) return [];
-      return state.photos.filter(p => p.recordId === record.id);
-    }
-
-    function getAllTags() {
-      const set = new Set();
-      [...state.clients, ...state.advisories, ...state.supports].forEach(r => (r.tags || []).forEach(t => set.add(t)));
-      return [...set].sort((a, b) => a.localeCompare(b));
-    }
-
-    function renderTagChips(tags) {
-      if (!tags || !tags.length) return '';
-      return `<div class="flex flex-wrap gap-1 mt-2">${tags.map(t => `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium">#${escapeHtml(t)}</span>`).join('')}</div>`;
-    }
-
-    function statusBadge(status) {
-      const map = {
-        'Inicio': 'bg-sky-100 text-sky-800 border-sky-200',
-        'Parcial': 'bg-amber-100 text-amber-800 border-amber-200',
-        'En seguimiento': 'bg-cyan-100 text-cyan-800 border-cyan-200',
-        'Resuelto': 'bg-emerald-100 text-emerald-800 border-emerald-200',
-        'Pausado': 'bg-slate-200 text-slate-700 border-slate-300'
-      };
-      const cls = map[status] || map['Inicio'];
-      return `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold border ${cls}">${escapeHtml(status || 'Inicio')}</span>`;
-    }
-
-    function renderStageSummaryBar(items, activeStage, fnName) {
-      return `
-        <div class="flex flex-wrap gap-2">
-          <button onclick="${fnName}('')" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${!activeStage ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">Todos (${items.length})</button>
-          ${STAGES.map(st => {
-            const count = items.filter(x => x.status === st).length;
-            const active = activeStage === st;
-            return `<button onclick="${fnName}('${st}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${active ? 'bg-cyan-600 text-white border-cyan-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">${st} (${count})</button>`;
-          }).join('')}
-        </div>
-      `;
-    }
-
-    window.quickChangeStage = async function(colName, id, newStatus) {
-      const record = state[colName].find(x => x.id === id);
-      if (!record || record.status === newStatus) return;
-      const history = Array.isArray(record.history) ? [...record.history] : [];
-      history.push({ date: nowLabel(), text: `Estadio cambiado a: ${newStatus}` });
-      const updated = { ...record, status: newStatus, history };
-      delete updated.id;
-      await saveRecord(colName, updated, id, true);
-      showToast(`Estadio actualizado a "${newStatus}"`);
+    window.dismissGmailItem = function(msgId) {
+      const msg = state.gmailInbox.find(x => x.id === msgId);
+      if (msg) msg.procesado = true;
+      showToast('Correo descartado de la bandeja');
       render();
     };
 
