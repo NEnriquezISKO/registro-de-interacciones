@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OftalmoCRM - Gestión de Clientes, Asesoramientos y Soporte</title>
+  <title>NISKO - Gestión de Clientes, Asesoramientos y Soporte</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -45,8 +45,8 @@
         <i data-lucide="eye" class="w-5 h-5 text-slate-900"></i>
       </div>
       <div>
-        <h1 class="font-bold text-sm leading-tight">OftalmoCRM</h1>
-        <p class="text-[11px] text-slate-400">Gestión Personal</p>
+        <h1 class="font-bold text-sm leading-tight">NISKO</h1>
+        <p class="text-[11px] text-slate-400">CRM &amp; Soporte</p>
       </div>
     </div>
     <button id="mobileMenuBtn" class="p-2 rounded-lg hover:bg-slate-800 transition" aria-label="Abrir menú">
@@ -65,7 +65,7 @@
           <i data-lucide="eye" class="w-5 h-5 text-slate-900"></i>
         </div>
         <div>
-          <h1 class="font-bold text-base tracking-tight text-white">OftalmoCRM</h1>
+          <h1 class="font-bold text-base tracking-tight text-white">NISKO</h1>
           <p class="text-xs text-slate-400">Clientes &amp; Soporte</p>
         </div>
       </div>
@@ -89,7 +89,7 @@
       </button>
       <button data-nav="supports" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
         <i data-lucide="wrench" class="w-4 h-4"></i>
-        <span>Soporte / Lentes IO</span>
+        <span>Soporte / IOLs y Equipos</span>
       </button>
     </nav>
 
@@ -117,11 +117,14 @@
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
+      <button onclick="window.openClientModal()" class="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-sm transition shrink-0">
+        <i data-lucide="user-plus" class="w-4 h-4 text-cyan-600"></i> Nuevo Cliente
+      </button>
       <button onclick="window.openAdvisoryModal()" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-semibold shadow-sm transition shrink-0">
-        <i data-lucide="plus" class="w-4 h-4"></i> Nuevo Ases.
+        <i data-lucide="briefcase-medical" class="w-4 h-4"></i> Nuevo Asesoramiento
       </button>
       <button onclick="window.openSupportModal()" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition shrink-0">
-        <i data-lucide="wrench" class="w-4 h-4"></i> Nuevo Sop.
+        <i data-lucide="wrench" class="w-4 h-4"></i> Nuevo Soporte
       </button>
     </div>
 
@@ -416,9 +419,17 @@
 
     function renderStageSelect(colName, recordId, currentStatus) {
       const normalized = STAGES.includes(currentStatus) ? currentStatus : 'Inicio';
+      const styleMap = {
+        'Inicio': 'bg-sky-50 border-sky-200 text-sky-800 hover:bg-sky-100',
+        'Parcial': 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100',
+        'En seguimiento': 'bg-cyan-50 border-cyan-200 text-cyan-800 hover:bg-cyan-100',
+        'Resuelto': 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100',
+        'Pausado': 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+      };
+      const cls = styleMap[normalized] || styleMap['Inicio'];
       return `
         <select onclick="event.stopPropagation()" onchange="event.stopPropagation(); window.quickChangeStage('${colName}', '${recordId}', this.value)" title="Cambiar estadio rápido"
-          class="text-xs font-semibold rounded-full px-2.5 py-1 border border-slate-200 bg-slate-50 hover:bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-cyan-500 cursor-pointer transition">
+          class="text-xs font-semibold rounded-full px-2.5 py-1 border ${cls} focus:outline-none focus:ring-2 focus:ring-cyan-500 cursor-pointer transition">
           ${STAGES.map(st => `<option value="${st}" ${normalized === st ? 'selected' : ''}>${st}</option>`).join('')}
         </select>
       `;
@@ -934,6 +945,8 @@
       ];
 
       const countStage = (st) => allRecords.filter(r => r.status === st).length;
+      const totalRecords = allRecords.length;
+      const pctStage = (st) => totalRecords > 0 ? Math.round((countStage(st) / totalRecords) * 100) : 0;
       const activeCases = allRecords
         .filter(r => ['Inicio', 'Parcial', 'En seguimiento'].includes(r.status))
         .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
@@ -952,25 +965,45 @@
 
         <!-- KPIs por Estadio -->
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          <div class="bg-white p-4 rounded-2xl border border-sky-100 shadow-sm">
-            <p class="text-[11px] font-semibold uppercase tracking-wider text-sky-600">Inicio</p>
-            <p class="text-2xl font-bold text-slate-900 mt-1">${countStage('Inicio')}</p>
+          <div class="bg-sky-50/70 p-4 rounded-2xl border border-sky-200/80 shadow-sm">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-sky-700">Inicio</p>
+              <span class="text-[11px] font-semibold text-sky-700 bg-sky-100/80 px-2 py-0.5 rounded-full">${pctStage('Inicio')}%</span>
+            </div>
+            <p class="text-2xl font-bold text-slate-900 mt-1.5">${countStage('Inicio')}</p>
+            <div class="w-full h-1.5 bg-sky-100 rounded-full mt-2 overflow-hidden"><div class="h-full bg-sky-500 rounded-full" style="width:${pctStage('Inicio')}%"></div></div>
           </div>
-          <div class="bg-white p-4 rounded-2xl border border-amber-100 shadow-sm">
-            <p class="text-[11px] font-semibold uppercase tracking-wider text-amber-600">Parcial</p>
-            <p class="text-2xl font-bold text-slate-900 mt-1">${countStage('Parcial')}</p>
+          <div class="bg-amber-50/70 p-4 rounded-2xl border border-amber-200/80 shadow-sm">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-amber-700">Parcial</p>
+              <span class="text-[11px] font-semibold text-amber-700 bg-amber-100/80 px-2 py-0.5 rounded-full">${pctStage('Parcial')}%</span>
+            </div>
+            <p class="text-2xl font-bold text-slate-900 mt-1.5">${countStage('Parcial')}</p>
+            <div class="w-full h-1.5 bg-amber-100 rounded-full mt-2 overflow-hidden"><div class="h-full bg-amber-500 rounded-full" style="width:${pctStage('Parcial')}%"></div></div>
           </div>
-          <div class="bg-white p-4 rounded-2xl border border-cyan-100 shadow-sm">
-            <p class="text-[11px] font-semibold uppercase tracking-wider text-cyan-600">En seguimiento</p>
-            <p class="text-2xl font-bold text-slate-900 mt-1">${countStage('En seguimiento')}</p>
+          <div class="bg-cyan-50/70 p-4 rounded-2xl border border-cyan-200/80 shadow-sm">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-cyan-700">En seguimiento</p>
+              <span class="text-[11px] font-semibold text-cyan-700 bg-cyan-100/80 px-2 py-0.5 rounded-full">${pctStage('En seguimiento')}%</span>
+            </div>
+            <p class="text-2xl font-bold text-slate-900 mt-1.5">${countStage('En seguimiento')}</p>
+            <div class="w-full h-1.5 bg-cyan-100 rounded-full mt-2 overflow-hidden"><div class="h-full bg-cyan-500 rounded-full" style="width:${pctStage('En seguimiento')}%"></div></div>
           </div>
-          <div class="bg-white p-4 rounded-2xl border border-emerald-100 shadow-sm">
-            <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-600">Resuelto</p>
-            <p class="text-2xl font-bold text-slate-900 mt-1">${countStage('Resuelto')}</p>
+          <div class="bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200/80 shadow-sm">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">Resuelto</p>
+              <span class="text-[11px] font-semibold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-full">${pctStage('Resuelto')}%</span>
+            </div>
+            <p class="text-2xl font-bold text-slate-900 mt-1.5">${countStage('Resuelto')}</p>
+            <div class="w-full h-1.5 bg-emerald-100 rounded-full mt-2 overflow-hidden"><div class="h-full bg-emerald-500 rounded-full" style="width:${pctStage('Resuelto')}%"></div></div>
           </div>
-          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm col-span-2 sm:col-span-1">
-            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Pausado</p>
-            <p class="text-2xl font-bold text-slate-900 mt-1">${countStage('Pausado')}</p>
+          <div class="bg-slate-100/80 p-4 rounded-2xl border border-slate-200 shadow-sm col-span-2 sm:col-span-1">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-600">Pausado</p>
+              <span class="text-[11px] font-semibold text-slate-600 bg-slate-200/80 px-2 py-0.5 rounded-full">${pctStage('Pausado')}%</span>
+            </div>
+            <p class="text-2xl font-bold text-slate-900 mt-1.5">${countStage('Pausado')}</p>
+            <div class="w-full h-1.5 bg-slate-200 rounded-full mt-2 overflow-hidden"><div class="h-full bg-slate-500 rounded-full" style="width:${pctStage('Pausado')}%"></div></div>
           </div>
         </div>
 
