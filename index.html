@@ -2123,6 +2123,8 @@
           render();
         });
       });
+    };
+
     window.openSupportModal = function(id = null, presetClientId = null, presetData = null) {
       if (state.clients.length === 0) {
         showToast('Primero creá un cliente para vincular el soporte', 'info');
