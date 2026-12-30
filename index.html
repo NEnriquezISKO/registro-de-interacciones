@@ -1099,19 +1099,60 @@
         showToast('Pegá primero la URL de tu Google Apps Script (mostrando ejemplo)', 'info');
         return;
       }
-      try {
-        const res = await fetch(state.gmailWebAppUrl);
-        const data = await res.json();
+
+      const applyItems = (data) => {
         if (data && Array.isArray(data.items)) {
           state.gmailInbox = data.items;
-          showToast(`Sincronizado: ${data.items.filter(x => !x.procesado).length} correo(s) pendiente(s)`);
+          const pendingCount = data.items.filter(x => !x.procesado).length;
+          showToast(`Sincronizado: ${pendingCount} correo(s) pendiente(s)`);
           render();
-        } else {
-          showToast('La respuesta del script no tiene el formato esperado', 'error');
+          return true;
         }
+        return false;
+      };
+
+      // 1) Intento directo con fetch (con redirect: 'follow')
+      try {
+        const res = await fetch(state.gmailWebAppUrl, { method: 'GET', redirect: 'follow' });
+        const data = await res.json();
+        if (applyItems(data)) return;
+      } catch (fetchErr) {
+        console.warn('Fetch directo bloqueado (posible CORS), probando JSONP...', fetchErr);
+      }
+
+      // 2) Fallback con JSONP (evita bloqueo CORS de Google Workspace / Apps Script)
+      try {
+        await new Promise((resolve, reject) => {
+          const cbName = `niskoGmailCb_${Date.now()}`;
+          const script = document.createElement('script');
+          const sep = state.gmailWebAppUrl.includes('?') ? '&' : '?';
+          const timer = setTimeout(() => {
+            cleanup();
+            reject(new Error('Tiempo de espera agotado'));
+          }, 10000);
+
+          const cleanup = () => {
+            clearTimeout(timer);
+            delete window[cbName];
+            if (script.parentNode) script.parentNode.removeChild(script);
+          };
+
+          window[cbName] = (data) => {
+            cleanup();
+            if (applyItems(data)) resolve();
+            else reject(new Error('Formato inválido'));
+          };
+
+          script.onerror = () => {
+            cleanup();
+            reject(new Error('Error cargando script JSONP'));
+          };
+          script.src = `${state.gmailWebAppUrl}${sep}callback=${cbName}`;
+          document.body.appendChild(script);
+        });
       } catch (err) {
         console.error(err);
-        showToast('No se pudo conectar con la URL de Apps Script', 'error');
+        showToast('No se pudo conectar. Revisá que hayas re-implementado el Apps Script con el nuevo doGet(e).', 'error');
       }
     };
 
