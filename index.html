@@ -196,6 +196,57 @@
       'Custom Surgical', 'Oculus Surgical', 'Rayner', 'Alchimia',
       'Pércodis', 'Heil Pharma', 'Surgistar', 'Otro'
     ];
+    const CLIENT_CATEGORIES = ['Equipamiento', 'Insumos', 'Instrumental'];
+    const CLIENT_PRODUCT_TYPES = [
+      'RayOne Galaxy/RayOne Galaxy Toric',
+      'RayOne Trifocal/RayOne Trifocal Toric',
+      'RayOne EMV/RayOne EMV Toric',
+      'RayOne Toric',
+      'RayOne Spheric',
+      'RayOne Aspheric',
+      'Sulcoflex Aspheric',
+      'Sulcoflex Trifocal',
+      'Sulcoflex Toric',
+      'OVD Dispersive',
+      'OVD Cohesive',
+      'OVD Adaptive PRO',
+      'OVD iVistaVida 2%',
+      'OVD iOcuVida 3%',
+      'BIOM 5',
+      'BIOM Ready',
+      'Gonio Ready',
+      'Gonio Ready CL',
+      'MicroREC',
+      'OptiREC',
+      'MicroREC 3D',
+      'MicroREC App',
+      'MicroREC Connect',
+      'Aceite de Silicona 1000',
+      'Aceite de Silicona 5000',
+      'Perfluoro Carbono Decalina',
+      'Colorante ILM',
+      'Colorante TWIN',
+      'Gas SF6',
+      'Gas C2F6',
+      'Gas C3F8',
+      'EyeDRO',
+      'Kit Mastery',
+      'Kit High Line',
+      'Kit Glaucoma',
+      'Trépano Receptor con vacío',
+      'Punch Donante sin vacío',
+      'Cuchillete 15°',
+      'Cuchillete 20GA (Recto)',
+      'Cuchillete 20GA (Angulado)',
+      'Cuchillete Crescent',
+      'Cuchillete 2.2mm',
+      'Cuchillete 2.4mm',
+      'Cuchillete 2.5mm',
+      'Cuchillete 2.75mm',
+      'Cuchillete 2.8mm',
+      'Cuchillete 3.0mm',
+      'Cuchillete 3.2mm'
+    ];
     const DEFAULT_EXECUTIVES = [
       'Nancy Aguilar',
       'Daniel Cabañes',
@@ -1452,7 +1503,11 @@
     function renderClients() {
       const q = (state.filters.clientSearch || '').toLowerCase();
       const list = state.clients.filter(c =>
-        !q || [c.name, c.clinic, c.city, c.phone, c.email, c.equipment].some(v => (v || '').toLowerCase().includes(q))
+        !q || [
+          c.name, c.clinic, c.city, c.phone, c.email, c.equipment,
+          ...(Array.isArray(c.categories) ? c.categories : []),
+          ...(Array.isArray(c.productTypes) ? c.productTypes : [])
+        ].some(v => (v || '').toLowerCase().includes(q))
       );
       mainContainer.innerHTML = `
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1465,12 +1520,21 @@
           </button>
         </div>
         <div class="space-y-3">
-          ${list.length === 0 ? `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">No hay clientes cargados todavía.</div>` : list.map(c => `
+          ${list.length === 0 ? `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">No hay clientes cargados todavía.</div>` : list.map(c => {
+            const cats = Array.isArray(c.categories) ? c.categories : (c.productType ? [c.productType] : []);
+            const prods = Array.isArray(c.productTypes) ? c.productTypes : [];
+            return `
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5 space-y-3">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h3 class="font-bold text-slate-900">${escapeHtml(c.name)}</h3>
-                  <p class="text-xs text-slate-500">${escapeHtml(c.clinic || 'Sin clínica')} ${c.city ? '· ' + escapeHtml(c.city) : ''} ${c.productType ? '· ' + escapeHtml(c.productType) : ''}</p>
+                  <p class="text-xs text-slate-500">${escapeHtml(c.clinic || 'Sin clínica')} ${c.city ? '· ' + escapeHtml(c.city) : ''}</p>
+                  ${(cats.length || prods.length) ? `
+                    <div class="flex flex-wrap gap-1.5 mt-2">
+                      ${cats.map(cat => `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-cyan-50 text-cyan-800 border border-cyan-200">${escapeHtml(cat)}</span>`).join('')}
+                      ${prods.map(pt => `<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200">${escapeHtml(pt)}</span>`).join('')}
+                    </div>
+                  ` : ''}
                 </div>
                 <div class="flex items-center gap-2 flex-wrap">
                   ${getClientContactLinks(c)}
@@ -1483,7 +1547,8 @@
                 ${renderReferrerSelect('clients', c.id, c.referrer || '')}
               </div>
             </div>
-          `).join('')}
+          `;
+          }).join('')}
         </div>
       `;
     }
@@ -1565,6 +1630,9 @@
 
     window.openClientModal = function(id = null) {
       const c = id ? state.clients.find(x => x.id === id) : {};
+      const selectedCats = Array.isArray(c?.categories) ? c.categories : [];
+      const selectedProds = Array.isArray(c?.productTypes) ? c.productTypes : [];
+
       openModal(id ? 'Editar Cliente / Contacto' : 'Nuevo Cliente / Contacto', `
         <form id="clientForm" class="space-y-4">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1593,26 +1661,49 @@
               <input name="city" value="${escapeHtml(c?.city || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
             </div>
             <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Tipo de producto</label>
-              <select name="productType" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
-                ${['Equipamiento', 'Insumo', 'Lente intraocular', 'Equipamiento e Insumos', 'Otro'].map(pt => `<option value="${pt}" ${c?.productType === pt ? 'selected' : ''}>${pt}</option>`).join('')}
-              </select>
-            </div>
-            <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">Ejecutivo de cuentas</label>
               <select name="executive" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
                 <option value="">Sin asignar</option>
                 ${state.executives.map(ex => `<option value="${escapeHtml(ex)}" ${c?.executive === ex ? 'selected' : ''}>${escapeHtml(ex)}</option>`).join('')}
               </select>
             </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Acercado por / Referido</label>
+              <select name="referrer" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                <option value="">Directo / Sin referido</option>
+                ${state.referrers.map(rf => `<option value="${escapeHtml(rf)}" ${c?.referrer === rf ? 'selected' : ''}>${escapeHtml(rf)}</option>`).join('')}
+              </select>
+            </div>
           </div>
+
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Acercado por / Referido</label>
-            <select name="referrer" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
-              <option value="">Directo / Sin referido</option>
-              ${state.referrers.map(rf => `<option value="${escapeHtml(rf)}" ${c?.referrer === rf ? 'selected' : ''}>${escapeHtml(rf)}</option>`).join('')}
-            </select>
+            <label class="block text-xs font-semibold text-slate-600 mb-1.5">Categoría (podés elegir más de una)</label>
+            <div class="flex flex-wrap gap-2">
+              ${CLIENT_CATEGORIES.map(cat => `
+                <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-cyan-50 hover:border-cyan-200 cursor-pointer text-xs font-medium text-slate-700 transition">
+                  <input type="checkbox" name="categories" value="${escapeHtml(cat)}" ${selectedCats.includes(cat) ? 'checked' : ''} class="rounded text-cyan-600 focus:ring-cyan-500" />
+                  <span>${escapeHtml(cat)}</span>
+                </label>
+              `).join('')}
+            </div>
           </div>
+
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <label class="block text-xs font-semibold text-slate-600">Tipo de producto (podés elegir más de uno)</label>
+              <span id="prodCountBadge" class="text-[11px] font-semibold text-cyan-700">${selectedProds.length} seleccionado(s)</span>
+            </div>
+            <input id="clientProdFilter" type="text" placeholder="Filtrar producto (ej: RayOne, MicroREC, OVD, Cuchillete)..." class="w-full px-3 py-1.5 mb-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-cyan-500 outline-none" />
+            <div id="clientProdList" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto scrollbar-thin p-2 rounded-xl border border-slate-200 bg-slate-50/70">
+              ${CLIENT_PRODUCT_TYPES.map(pt => `
+                <label data-prod-label="${escapeHtml(pt.toLowerCase())}" class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white cursor-pointer text-xs text-slate-700 transition">
+                  <input type="checkbox" name="productTypes" value="${escapeHtml(pt)}" ${selectedProds.includes(pt) ? 'checked' : ''} class="rounded text-cyan-600 focus:ring-cyan-500 shrink-0" />
+                  <span class="truncate" title="${escapeHtml(pt)}">${escapeHtml(pt)}</span>
+                </label>
+              `).join('')}
+            </div>
+          </div>
+
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">Equipamiento / Insumos actuales</label>
             <textarea name="equipment" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none">${escapeHtml(c?.equipment || '')}</textarea>
@@ -1623,9 +1714,28 @@
           </div>
         </form>
       `, (root) => {
+        const filterInp = root.querySelector('#clientProdFilter');
+        const prodList = root.querySelector('#clientProdList');
+        const countBadge = root.querySelector('#prodCountBadge');
+
+        filterInp.addEventListener('input', () => {
+          const q = filterInp.value.trim().toLowerCase();
+          prodList.querySelectorAll('label[data-prod-label]').forEach(lbl => {
+            lbl.classList.toggle('hidden', q && !lbl.dataset.prodLabel.includes(q));
+          });
+        });
+
+        prodList.addEventListener('change', () => {
+          const total = prodList.querySelectorAll('input[name="productTypes"]:checked').length;
+          countBadge.textContent = `${total} seleccionado(s)`;
+        });
+
         root.querySelector('#clientForm').addEventListener('submit', async (e) => {
           e.preventDefault();
-          const data = Object.fromEntries(new FormData(e.target).entries());
+          const fd = new FormData(e.target);
+          const data = Object.fromEntries(fd.entries());
+          data.categories = fd.getAll('categories');
+          data.productTypes = fd.getAll('productTypes');
           await saveRecord('clients', data, id);
           closeModal();
           render();
