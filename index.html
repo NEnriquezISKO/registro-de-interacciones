@@ -1178,18 +1178,16 @@
     window.convertGmailToCase = function(msgId, type) {
       const msg = state.gmailInbox.find(x => x.id === msgId);
       if (!msg) return;
-      msg.procesado = true;
       const text = `${msg.asunto}\n\n${msg.cuerpo}`;
       const lower = text.toLowerCase();
       const matchedLine = PRODUCT_LINES.find(l => l !== 'Otro' && lower.includes(l.toLowerCase())) || 'Custom Surgical';
       const cid = state.clients.length ? state.clients[0].id : '__NEW__';
       const attachments = Array.isArray(msg.adjuntos) ? msg.adjuntos : [];
       if (type === 'advisory') {
-        window.openAdvisoryModal(null, cid, { productLine: matchedLine, currentEquipment: msg.asunto, details: text, attachments });
+        window.openAdvisoryModal(null, cid, { productLine: matchedLine, currentEquipment: msg.asunto, details: text, attachments, _gmailMsgId: msgId });
       } else {
-        window.openSupportModal(null, cid, { product: matchedLine !== 'Otro' ? matchedLine : '', issue: text, attachments });
+        window.openSupportModal(null, cid, { product: matchedLine !== 'Otro' ? matchedLine : '', issue: text, attachments, _gmailMsgId: msgId });
       }
-      render();
     };
 
     window.dismissGmailItem = function(msgId) {
@@ -1710,6 +1708,10 @@
           delete data.newClientClinic;
           if (Array.isArray(a?.attachments) && a.attachments.length) data.attachments = a.attachments;
           await saveRecord('advisories', data, id);
+          if (a?._gmailMsgId) {
+            const gMsg = state.gmailInbox.find(x => x.id === a._gmailMsgId);
+            if (gMsg) gMsg.procesado = true;
+          }
           closeModal();
           render();
         });
@@ -1785,6 +1787,10 @@
           delete data.newClientClinic;
           if (Array.isArray(s?.attachments) && s.attachments.length) data.attachments = s.attachments;
           await saveRecord('supports', data, id);
+          if (s?._gmailMsgId) {
+            const gMsg = state.gmailInbox.find(x => x.id === s._gmailMsgId);
+            if (gMsg) gMsg.procesado = true;
+          }
           closeModal();
           render();
         });
