@@ -1143,7 +1143,8 @@
                   ${expanded ? `
                     <div class="mt-3 pt-3 border-t border-slate-100 space-y-2 text-xs text-slate-600">
                       ${c.email ? `<p class="flex items-center gap-2"><i data-lucide="mail" class="w-3.5 h-3.5 text-slate-400"></i> ${escapeHtml(c.email)}</p>` : ''}
-                      ${c.equipment ? `<div><p class="font-semibold text-slate-700 mb-0.5">Equipamiento actual:</p><p class="whitespace-pre-line">${escapeHtml(c.equipment)}</p></div>` : ''}
+                      ${c.productType ? `<p class="flex items-center gap-2"><i data-lucide="package" class="w-3.5 h-3.5 text-slate-400"></i> <strong>Tipo de producto:</strong> ${escapeHtml(c.productType)}</p>` : ''}
+                      ${c.equipment ? `<div><p class="font-semibold text-slate-700 mb-0.5">Equipamiento / Insumos actuales:</p><p class="whitespace-pre-line">${escapeHtml(c.equipment)}</p></div>` : ''}
                       ${c.notes ? `<div><p class="font-semibold text-slate-700 mb-0.5">Notas:</p><p class="whitespace-pre-line">${escapeHtml(c.notes)}</p></div>` : ''}
                       ${renderTagChips(c.tags)}
                     </div>
@@ -1211,13 +1212,13 @@
               </button>
               <button onclick="window.openSupportModal(null, '${c.id}')" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium flex items-center gap-1.5">
                 <i data-lucide="wrench" class="w-4 h-4"></i> Soporte
-              </button>
-            </div>
-          </div>
-          ${c.equipment ? `
+          ${c.equipment || c.productType ? `
             <div class="mt-4 pt-4 border-t border-slate-100">
-              <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Equipamiento actual</p>
-              <p class="text-sm text-slate-800">${escapeHtml(c.equipment)}</p>
+              ${c.productType ? `<p class="text-xs font-semibold text-cyan-700 mb-1">Tipo de producto: ${escapeHtml(c.productType)}</p>` : ''}
+              ${c.equipment ? `
+                <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Equipamiento / Insumos actuales</p>
+                <p class="text-sm text-slate-800">${escapeHtml(c.equipment)}</p>
+              ` : ''}
             </div>
           ` : ''}
           ${c.notes ? `
@@ -1690,6 +1691,30 @@
         <form id="clientForm" class="space-y-4">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Nombre y apellido *</label>
+              <input name="name" required value="${escapeHtml(c.name || '')}" placeholder="Ej. Dr. Juan Pérez" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Clínica / Institución</label>
+              <input name="clinic" value="${escapeHtml(c.clinic || '')}" placeholder="Ej. Instituto de la Visión" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Teléfono / WhatsApp</label>
+              <input name="phone" value="${escapeHtml(c.phone || '')}" placeholder="Ej. +54 9 11 1234-5678" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Email</label>
+              <input name="email" type="email" value="${escapeHtml(c.email || '')}" placeholder="Ej. doctor@clinica.com" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Especialidad / Rol</label>
+              <input name="role" value="${escapeHtml(c.role || '')}" placeholder="Ej. Cirujano, Director médico, Compras..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Ciudad / Zona</label>
+              <input name="city" value="${escapeHtml(c.city || '')}" placeholder="Ej. CABA, Córdoba, Rosario..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
+            </div>
+            <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">Ejecutivo de cuentas asignado</label>
               <select name="executive" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
                 <option value="">Sin asignar</option>
@@ -1705,7 +1730,14 @@
             </div>
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Equipamiento actual (microscopio, lámpara, marca/modelo)</label>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Tipo de producto</label>
+            <select name="productType" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
+              <option value="">Seleccionar...</option>
+              ${['Equipamiento', 'Insumo', 'Lente intraocular', 'Equipamiento e Insumos', 'Otro'].map(tp => `<option value="${escapeHtml(tp)}" ${c.productType === tp ? 'selected' : ''}>${escapeHtml(tp)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Equipamiento / Insumos actuales (microscopio, lámpara, lentes, marca/modelo)</label>
             <textarea name="equipment" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none">${escapeHtml(c.equipment || '')}</textarea>
           </div>
           ${renderTagSelectorHtml()}
@@ -1741,6 +1773,7 @@
             email: fd.get('email').trim(),
             executive: fd.get('executive') || '',
             referrer: fd.get('referrer') || '',
+            productType: fd.get('productType') || '',
             equipment: fd.get('equipment').trim(),
             tags: getTags(),
             notes: fd.get('notes').trim(),
@@ -1976,63 +2009,6 @@
       });
     };
 
-    // ---------------- Respaldo: Exportar / Importar JSON y CSV ----------------
-    document.getElementById('exportJsonBtn').addEventListener('click', () => {
-      const payload = {
-        exportedAt: new Date().toISOString(),
-        executives: state.executives,
-        referrers: state.referrers,
-        clients: state.clients,
-        advisories: state.advisories,
-        supports: state.supports,
-        photos: state.photos
-      };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `oftalmocrm_respaldo_${todayISO()}.json`;
-      a.click();
-      showToast('Respaldo JSON completo descargado (incluye fotos y etiquetas)');
-    });
-
-    const importJsonInput = document.getElementById('importJsonInput');
-    document.getElementById('importJsonBtn').addEventListener('click', () => importJsonInput.click());
-    importJsonInput.addEventListener('change', async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      try {
-        const text = await file.text();
-        const data = JSON.parse(text);
-        if (Array.isArray(data.executives)) state.executives = [...new Set([...state.executives, ...data.executives])];
-        if (Array.isArray(data.referrers)) state.referrers = [...new Set([...state.referrers, ...data.referrers])];
-        await saveListsToStore();
-        if (Array.isArray(data.clients)) {
-          for (const c of data.clients) { const copy = { ...c }; const cid = copy.id; delete copy.id; await saveRecord('clients', copy, cid, true); }
-        }
-        if (Array.isArray(data.advisories)) {
-          for (const a of data.advisories) { const copy = { ...a }; const aid = copy.id; delete copy.id; await saveRecord('advisories', copy, aid, true); }
-        }
-        if (Array.isArray(data.supports)) {
-          for (const s of data.supports) { const copy = { ...s }; const sid = copy.id; delete copy.id; await saveRecord('supports', copy, sid, true); }
-        }
-        if (Array.isArray(data.photos)) {
-          for (const ph of data.photos) {
-            await idbPut('registro_fotos', ph);
-            if (cloudAvailable && db && currentUser) {
-              await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'registro_fotos', ph.id), ph);
-            }
-          }
-          if (!cloudAvailable) state.photos = data.photos;
-        }
-        showToast('Respaldo JSON importado correctamente');
-        render();
-      } catch (err) {
-        console.error(err);
-        showToast('El archivo JSON no es válido', 'error');
-      } finally {
-        importJsonInput.value = '';
-      }
-    });
     // ---------------- Respaldo: Exportar CSV ----------------
     document.getElementById('exportCsvBtn').addEventListener('click', () => {
       const rows = [['Tipo', 'Fecha', 'Cliente', 'Clínica', 'Línea', 'Producto', 'Estadio', 'Ejecutivo', 'Referido', 'Etiquetas', 'Detalle/Inconveniente', 'Resolución/Motivo']];
