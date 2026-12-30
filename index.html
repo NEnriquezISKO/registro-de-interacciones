@@ -1143,6 +1143,558 @@
       render();
     };
 
+    // ---------------- Persistencia (Firestore + IndexedDB) ----------------
+    async function saveRecord(colName, data, id = null, silent = false) {
+      const recordId = id || `${colName}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const payload = { ...data, id: recordId, updatedAt: data.updatedAt || new Date().toISOString() };
+      const idx = state[colName].findIndex(x => x.id === recordId);
+      if (idx >= 0) state[colName][idx] = payload;
+      else state[colName].unshift(payload);
+      sortState();
+      await idbPut(colName, payload);
+
+      if (cloudAvailable && db && currentUser) {
+        try {
+          const toCloud = { ...payload };
+          delete toCloud.id;
+          await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, colName, recordId), toCloud, { merge: true });
+        } catch (err) { console.error(`Error guardando en ${colName}:`, err); }
+      }
+      if (!silent) showToast('Registro guardado correctamente');
+      return recordId;
+    }
+
+    async function deleteRecord(colName, id) {
+      state[colName] = state[colName].filter(x => x.id !== id);
+      await idbDelete(colName, id);
+      if (cloudAvailable && db && currentUser) {
+        try {
+          await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, colName, id));
+        } catch (err) { console.error(`Error eliminando de ${colName}:`, err); }
+      }
+      showToast('Registro eliminado');
+      render();
+    }
+
+    async function savePhoto(recordId, recordType, dataUrl) {
+      const id = `foto_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const photoObj = { id, recordId, recordType, dataUrl, createdAt: new Date().toISOString() };
+      state.photos.push(photoObj);
+      await idbPut('registro_fotos', photoObj);
+      if (cloudAvailable && db && currentUser) {
+        try {
+          const toCloud = { ...photoObj };
+          delete toCloud.id;
+          await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'registro_fotos', id), toCloud);
+        } catch (err) { console.error('Error guardando foto:', err); }
+      }
+      return photoObj;
+    }
+
+    async function deletePhoto(photoId) {
+      state.photos = state.photos.filter(p => p.id !== photoId);
+      await idbDelete('registro_fotos', photoId);
+      if (cloudAvailable && db && currentUser) {
+        try {
+          await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'registro_fotos', photoId));
+        } catch (err) { console.error('Error eliminando foto:', err); }
+      }
+      showToast('Foto eliminada');
+      render();
+    }
+
+    function getRecordPhotos(recordId) {
+      return state.photos.filter(p => p.recordId === recordId);
+    }
+
+    function renderTagChips(tags) {
+      if (!Array.isArray(tags) || !tags.length) return '';
+      return tags.map(t => `<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200">#${escapeHtml(t)}</span>`).join('');
+    }
+
+    function renderStageSummaryBar() {
+      const allCases = [...state.advisories, ...state.supports];
+      const total = allCases.length || 1;
+      const styles = {
+        'Inicio': 'bg-sky-50 border-sky-200 text-sky-900',
+        'Parcial': 'bg-amber-50 border-amber-200 text-amber-900',
+        'En seguimiento': 'bg-cyan-50 border-cyan-200 text-cyan-900',
+        'Resuelto': 'bg-emerald-50 border-emerald-200 text-emerald-900',
+        'Pausado': 'bg-slate-100 border-slate-300 text-slate-800'
+      };
+      return `
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          ${STAGES.map(st => {
+            const count = allCases.filter(c => (c.status || 'Inicio') === st).length;
+            const pct = allCases.length ? Math.round((count / total) * 100) : 0;
+            return `
+              <div class="p-4 rounded-2xl border shadow-sm ${styles[st] || styles['Inicio']}">
+                <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider opacity-80">
+                  <span>${st}</span>
+                  <span>${pct}%</span>
+                </div>
+                <div class="text-2xl font-bold mt-1">${count}</div>
+                <div class="w-full h-1.5 bg-white/70 rounded-full mt-2 overflow-hidden">
+                  <div class="h-full bg-current opacity-40 rounded-full" style="width:${pct}%"></div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    window.quickChangeStage = async function(colName, id, newStatus) {
+      const record = state[colName].find(x => x.id === id);
+      if (!record) return;
+      const history = Array.isArray(record.history) ? [...record.history] : [];
+      history.push({ date: nowLabel(), text: `Estadio cambiado a: ${newStatus}` });
+      const updated = { ...record, status: newStatus, history, updatedAt: new Date().toISOString() };
+      delete updated.id;
+      await saveRecord(colName, updated, id, true);
+      showToast(`Estadio actualizado a "${newStatus}"`);
+      render();
+    };
+
+    // ---------------- Vistas ----------------
+    function renderDashboard() {
+      const activeCases = [
+        ...state.advisories.map(a => ({ ...a, _type: 'advisories', _label: 'ASESORAMIENTO' })),
+        ...state.supports.map(s => ({ ...s, _type: 'supports', _label: 'SOPORTE' }))
+      ].filter(c => !['Resuelto', 'Pausado'].includes(c.status));
+
+      const staleCases = activeCases.filter(c => isStaleCase(c));
+
+      mainContainer.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-2xl font-bold text-slate-900">Inicio / Resumen</h2>
+            <p class="text-sm text-slate-500">Estado de tus clientes, casos por estadio y recordatorios automáticos.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="text-xs text-slate-500 font-medium">Recordatorio:</span>
+            <select onchange="window.setReminderDays(this.value)" class="text-xs font-semibold rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 focus:ring-2 focus:ring-cyan-500 outline-none">
+              <option value="5" ${state.reminderDays === 5 ? 'selected' : ''}>5 días</option>
+              <option value="7" ${state.reminderDays === 7 ? 'selected' : ''}>7 días</option>
+              <option value="10" ${state.reminderDays === 10 ? 'selected' : ''}>10 días</option>
+            </select>
+          </div>
+        </div>
+
+        ${renderStageSummaryBar()}
+
+        ${staleCases.length > 0 ? `
+          <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2">
+            <div class="flex items-center gap-2 text-amber-900 font-semibold text-sm">
+              <i data-lucide="bell-ring" class="w-4 h-4"></i>
+              <span>Tenés ${staleCases.length} caso(s) sin movimiento hace más de ${state.reminderDays} días</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              ${staleCases.map(c => `
+                <button onclick="window.toggleCardExpand('${c._type}', '${c.id}')" class="px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-xs font-medium text-amber-900 hover:bg-amber-100 transition">
+                  ${escapeHtml(getClientName(c.clientId))} · ${getDaysSinceUpdate(c)}d
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+            <h3 class="font-bold text-slate-900 flex items-center gap-2 text-sm">
+              <i data-lucide="activity" class="w-4 h-4 text-cyan-600"></i> Casos activos (${activeCases.length})
+            </h3>
+            <span class="text-xs text-slate-400">Inicio · Parcial · En seguimiento</span>
+          </div>
+          <div class="divide-y divide-slate-100">
+            ${activeCases.length === 0 ? `
+              <div class="p-10 text-center text-sm text-slate-400">No hay casos activos todavía. Creá un cliente, asesoramiento o soporte desde arriba.</div>
+            ` : activeCases.map(c => renderCaseCard(c._type, c)).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCaseCard(colName, item) {
+      const expanded = isExpanded(colName, item.id);
+      const photos = getRecordPhotos(item.id);
+      const isAdv = colName === 'advisories';
+      const titleText = isAdv ? (item.productLine || 'Asesoramiento') : (item.product || 'Soporte técnico');
+      const descText = isAdv ? (item.details || item.currentEquipment || '') : (item.issue || '');
+      const execVal = getEffectiveExecutive(item);
+      const refVal = getEffectiveReferrer(item);
+
+      return `
+        <div class="p-4 sm:p-5 hover:bg-slate-50/60 transition space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="min-w-0 flex-1 space-y-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${isAdv ? 'bg-cyan-100 text-cyan-800' : 'bg-emerald-100 text-emerald-800'}">
+                  ${isAdv ? 'Asesoramiento' : 'Soporte'}
+                </span>
+                <span class="font-bold text-slate-900 text-sm">${escapeHtml(getClientName(item.clientId))}</span>
+                <span class="text-xs text-slate-400">${formatDate(item.date)}</span>
+                ${renderReminderBadge(item)}
+              </div>
+              <p class="text-xs text-slate-600 line-clamp-2"><strong>${escapeHtml(titleText)}</strong>${descText ? ' · ' + escapeHtml(descText) : ''}</p>
+              <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+                ${renderTagChips(item.tags)}
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0 flex-wrap">
+              ${photos.length ? `<span class="inline-flex items-center gap-1 text-xs text-slate-500"><i data-lucide="image" class="w-3.5 h-3.5"></i> ${photos.length}</span>` : ''}
+              ${renderStageSelect(colName, item.id, item.status)}
+              <button onclick="window.toggleCardExpand('${colName}', '${item.id}', event)" class="px-2.5 py-1 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1">
+                ${expanded ? 'Ocultar' : 'Ver más'} <i data-lucide="${expanded ? 'chevron-up' : 'chevron-down'}" class="w-3.5 h-3.5"></i>
+              </button>
+              <button onclick="${isAdv ? `window.openAdvisoryModal('${item.id}')` : `window.openSupportModal('${item.id}')`}" class="p-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-cyan-700" title="Editar">
+                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+
+          ${expanded ? `
+            <div class="pt-3 border-t border-slate-100 space-y-3 text-xs text-slate-700">
+              <div class="flex flex-wrap gap-2">
+                ${renderExecutiveSelect(colName, item.id, execVal)}
+                ${renderReferrerSelect(colName, item.id, refVal)}
+                <button onclick="window.markContactedToday('${colName}', '${item.id}', event)" class="px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold inline-flex items-center gap-1">
+                  <i data-lucide="check" class="w-3.5 h-3.5"></i> Contactado hoy
+                </button>
+                <button onclick="window.addQuickNote('${colName}', '${item.id}')" class="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium inline-flex items-center gap-1">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i> Nota
+                </button>
+              </div>
+              ${isAdv ? `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                  <div><span class="text-slate-400">Motivo de contacto:</span> <strong>${escapeHtml(item.currentEquipment || '—')}</strong></div>
+                  <div><span class="text-slate-400">Producto:</span> <strong>${escapeHtml(item.product || '—')}</strong></div>
+                  <div class="sm:col-span-2"><span class="text-slate-400">Detalles:</span> ${escapeHtml(item.details || '—')}</div>
+                </div>
+              ` : `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                  <div><span class="text-slate-400">Inconveniente:</span> ${escapeHtml(item.issue || '—')}</div>
+                  <div><span class="text-slate-400">Resolución:</span> ${escapeHtml(item.resolution || '—')}</div>
+                </div>
+              `}
+              ${photos.length ? `
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  ${photos.map(p => `
+                    <div class="relative group rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+                      <img src="${p.dataUrl}" onclick="window.openLightbox('${p.dataUrl}')" class="w-full h-24 object-cover cursor-pointer" />
+                      <a href="${p.dataUrl}" download="nisko-foto.jpg" onclick="event.stopPropagation()" class="absolute bottom-1 right-1 p-1 rounded-lg bg-slate-900/75 text-white hover:bg-slate-900" title="Descargar">
+                        <i data-lucide="download" class="w-3 h-3"></i>
+                      </a>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function renderClients() {
+      const q = (state.filters.clientSearch || '').toLowerCase();
+      const list = state.clients.filter(c =>
+        !q || [c.name, c.clinic, c.city, c.phone, c.email, c.equipment].some(v => (v || '').toLowerCase().includes(q))
+      );
+      mainContainer.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-2xl font-bold text-slate-900">Clientes / Contactos</h2>
+            <p class="text-sm text-slate-500">${state.clients.length} contacto(s) registrado(s).</p>
+          </div>
+          <button onclick="window.openClientModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-medium shadow-sm">
+            <i data-lucide="user-plus" class="w-4 h-4"></i> Nuevo Cliente
+          </button>
+        </div>
+        <div class="space-y-3">
+          ${list.length === 0 ? `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">No hay clientes cargados todavía.</div>` : list.map(c => `
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5 space-y-3">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 class="font-bold text-slate-900">${escapeHtml(c.name)}</h3>
+                  <p class="text-xs text-slate-500">${escapeHtml(c.clinic || 'Sin clínica')} ${c.city ? '· ' + escapeHtml(c.city) : ''} ${c.productType ? '· ' + escapeHtml(c.productType) : ''}</p>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  ${getClientContactLinks(c)}
+                  <button onclick="window.openClientModal('${c.id}')" class="p-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500" title="Editar"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                  <button onclick="window.confirmDelete('clients', '${c.id}')" class="p-1.5 rounded-xl border border-slate-200 hover:bg-rose-50 text-slate-500 hover:text-rose-600" title="Eliminar"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                ${renderExecutiveSelect('clients', c.id, c.executive || '')}
+                ${renderReferrerSelect('clients', c.id, c.referrer || '')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function renderClientDetail() {
+      renderClients();
+    }
+
+    function renderAdvisories() {
+      mainContainer.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-2xl font-bold text-slate-900">Asesoramientos</h2>
+            <p class="text-sm text-slate-500">${state.advisories.length} registro(s).</p>
+          </div>
+          <button onclick="window.openAdvisoryModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-medium shadow-sm">
+            <i data-lucide="plus" class="w-4 h-4"></i> Nuevo Asesoramiento
+          </button>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm divide-y divide-slate-100">
+          ${state.advisories.length === 0 ? `<div class="p-10 text-center text-sm text-slate-400">No hay asesoramientos registrados todavía.</div>` : state.advisories.map(a => renderCaseCard('advisories', a)).join('')}
+        </div>
+      `;
+    }
+
+    function renderSupports() {
+      mainContainer.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-2xl font-bold text-slate-900">Soporte / IOLs y Equipos</h2>
+            <p class="text-sm text-slate-500">${state.supports.length} caso(s).</p>
+          </div>
+          <button onclick="window.openSupportModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-sm">
+            <i data-lucide="plus" class="w-4 h-4"></i> Nuevo Soporte
+          </button>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm divide-y divide-slate-100">
+          ${state.supports.length === 0 ? `<div class="p-10 text-center text-sm text-slate-400">No hay casos de soporte registrados todavía.</div>` : state.supports.map(s => renderCaseCard('supports', s)).join('')}
+        </div>
+      `;
+    }
+
+    function renderGlobalSearch() {
+      const q = state.globalSearch.trim().toLowerCase();
+      const matchedClients = state.clients.filter(c => [c.name, c.clinic, c.city, c.phone, c.email, c.executive, c.referrer].some(v => (v || '').toLowerCase().includes(q)));
+      const matchedAdvs = state.advisories.filter(a => [getClientName(a.clientId), a.productLine, a.product, a.details, a.currentEquipment, a.status, getEffectiveExecutive(a), getEffectiveReferrer(a)].some(v => (v || '').toLowerCase().includes(q)));
+      const matchedSups = state.supports.filter(s => [getClientName(s.clientId), s.product, s.issue, s.resolution, s.status, getEffectiveExecutive(s), getEffectiveReferrer(s)].some(v => (v || '').toLowerCase().includes(q)));
+
+      mainContainer.innerHTML = `
+        <h2 class="text-xl font-bold text-slate-900">Resultados para "${escapeHtml(state.globalSearch)}"</h2>
+        <div class="space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100">
+            ${matchedClients.length ? matchedClients.map(c => `<div class="p-4 flex justify-between items-center"><div><strong class="text-sm">${escapeHtml(c.name)}</strong><p class="text-xs text-slate-500">${escapeHtml(c.clinic || '')}</p></div><button onclick="window.openClientModal('${c.id}')" class="text-xs text-cyan-600 font-semibold">Editar</button></div>`).join('') : ''}
+            ${matchedAdvs.map(a => renderCaseCard('advisories', a)).join('')}
+            ${matchedSups.map(s => renderCaseCard('supports', s)).join('')}
+            ${!matchedClients.length && !matchedAdvs.length && !matchedSups.length ? `<div class="p-10 text-center text-sm text-slate-400">Sin resultados para esa búsqueda.</div>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    // ---------------- Modales ----------------
+    window.confirmDelete = function(colName, id) {
+      openModal('Confirmar eliminación', `
+        <div class="space-y-4">
+          <p class="text-sm text-slate-600">¿Estás seguro de que querés eliminar este registro? Esta acción no se puede deshacer.</p>
+          <div class="flex justify-end gap-2">
+            <button onclick="document.getElementById('modalCloseBtn').click()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm">Cancelar</button>
+            <button id="confirmDelBtn" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold">Eliminar</button>
+          </div>
+        </div>
+      `, (root) => {
+        root.querySelector('#confirmDelBtn').addEventListener('click', async () => {
+          await deleteRecord(colName, id);
+          closeModal();
+        });
+      });
+    };
+
+    window.openClientModal = function(id = null) {
+      const c = id ? state.clients.find(x => x.id === id) : {};
+      openModal(id ? 'Editar Cliente / Contacto' : 'Nuevo Cliente / Contacto', `
+        <form id="clientForm" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Nombre y apellido *</label>
+              <input name="name" required value="${escapeHtml(c?.name || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Clínica / Institución</label>
+              <input name="clinic" value="${escapeHtml(c?.clinic || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Teléfono / WhatsApp</label>
+              <input name="phone" value="${escapeHtml(c?.phone || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Email</label>
+              <input name="email" type="email" value="${escapeHtml(c?.email || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Especialidad / Rol</label>
+              <input name="role" value="${escapeHtml(c?.role || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Ciudad / Zona</label>
+              <input name="city" value="${escapeHtml(c?.city || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Tipo de producto</label>
+              <select name="productType" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                ${['Equipamiento', 'Insumo', 'Lente intraocular', 'Equipamiento e Insumos', 'Otro'].map(pt => `<option value="${pt}" ${c?.productType === pt ? 'selected' : ''}>${pt}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Ejecutivo de cuentas</label>
+              <select name="executive" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                <option value="">Sin asignar</option>
+                ${state.executives.map(ex => `<option value="${escapeHtml(ex)}" ${c?.executive === ex ? 'selected' : ''}>${escapeHtml(ex)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Acercado por / Referido</label>
+            <select name="referrer" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
+              <option value="">Directo / Sin referido</option>
+              ${state.referrers.map(rf => `<option value="${escapeHtml(rf)}" ${c?.referrer === rf ? 'selected' : ''}>${escapeHtml(rf)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Equipamiento / Insumos actuales</label>
+            <textarea name="equipment" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none">${escapeHtml(c?.equipment || '')}</textarea>
+          </div>
+          <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button type="button" onclick="document.getElementById('modalCloseBtn').click()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm">Cancelar</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-medium">Guardar</button>
+          </div>
+        </form>
+      `, (root) => {
+        root.querySelector('#clientForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const data = Object.fromEntries(new FormData(e.target).entries());
+          await saveRecord('clients', data, id);
+          closeModal();
+          render();
+        });
+      });
+    };
+
+    window.openAdvisoryModal = function(id = null, presetClientId = null, presetData = null) {
+      if (!state.clients.length) {
+        showToast('Primero creá un cliente para vincular el asesoramiento', 'info');
+        window.openClientModal();
+        return;
+      }
+      const a = id ? state.advisories.find(x => x.id === id) : (presetData || {});
+      openModal(id ? 'Editar Asesoramiento' : 'Nuevo Asesoramiento', `
+        <form id="advForm" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Cliente *</label>
+              <select name="clientId" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+                ${state.clients.map(c => `<option value="${c.id}" ${(presetClientId || a?.clientId) === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Fecha</label>
+              <input name="date" type="date" value="${a?.date || todayISO()}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Línea</label>
+              <select name="productLine" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+                ${PRODUCT_LINES.map(l => `<option value="${escapeHtml(l)}" ${a?.productLine === l ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Producto</label>
+              <input name="product" value="${escapeHtml(a?.product || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Estadio</label>
+              <select name="status" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+                ${STAGES.map(st => `<option value="${st}" ${(a?.status || 'Inicio') === st ? 'selected' : ''}>${st}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Motivo de contacto</label>
+              <input name="currentEquipment" value="${escapeHtml(a?.currentEquipment || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Detalles / Presupuesto</label>
+            <textarea name="details" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">${escapeHtml(a?.details || '')}</textarea>
+          </div>
+          <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button type="button" onclick="document.getElementById('modalCloseBtn').click()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm">Cancelar</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-medium">Guardar</button>
+          </div>
+        </form>
+      `, (root) => {
+        root.querySelector('#advForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const data = Object.fromEntries(new FormData(e.target).entries());
+          await saveRecord('advisories', data, id);
+          closeModal();
+          render();
+        });
+      });
+    };
+
+    window.openSupportModal = function(id = null, presetClientId = null, presetData = null) {
+      if (!state.clients.length) {
+        showToast('Primero creá un cliente para vincular el soporte', 'info');
+        window.openClientModal();
+        return;
+      }
+      const s = id ? state.supports.find(x => x.id === id) : (presetData || {});
+      openModal(id ? 'Editar Soporte' : 'Nuevo Soporte (IOLs y Equipos)', `
+        <form id="supForm" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Cliente *</label>
+              <select name="clientId" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+                ${state.clients.map(c => `<option value="${c.id}" ${(presetClientId || s?.clientId) === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Fecha</label>
+              <input name="date" type="date" value="${s?.date || todayISO()}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Producto / Lente</label>
+              <input name="product" value="${escapeHtml(s?.product || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Estadio</label>
+              <select name="status" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+                ${STAGES.map(st => `<option value="${st}" ${(s?.status || 'Inicio') === st ? 'selected' : ''}>${st}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Inconveniente / Consulta</label>
+            <textarea name="issue" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">${escapeHtml(s?.issue || '')}</textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Resolución / Intervención</label>
+            <textarea name="resolution" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">${escapeHtml(s?.resolution || '')}</textarea>
+          </div>
+          <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button type="button" onclick="document.getElementById('modalCloseBtn').click()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm">Cancelar</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium">Guardar</button>
+          </div>
+        </form>
+      `, (root) => {
+        root.querySelector('#supForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const data = Object.fromEntries(new FormData(e.target).entries());
+          await saveRecord('supports', data, id);
+          closeModal();
+          render();
+        });
+      });
+    };
+
     initDataLayer();
   </script>
 </body>
