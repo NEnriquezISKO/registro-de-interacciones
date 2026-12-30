@@ -126,6 +126,9 @@
       <button onclick="window.openSupportModal()" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition shrink-0">
         <i data-lucide="wrench" class="w-4 h-4"></i> Nuevo Soporte
       </button>
+      <button onclick="window.openMessageImporter()" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-sm transition shrink-0" title="Pegar mensaje de Gmail o WhatsApp para crear un caso">
+        <i data-lucide="inbox" class="w-4 h-4 text-cyan-400"></i> Importar msg
+      </button>
     </div>
 
     <div id="mainContainer" class="p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
@@ -238,6 +241,7 @@
       executives: [...DEFAULT_EXECUTIVES],
       referrers: [...DEFAULT_REFERRERS],
       expandedCards: {}, // { 'clients:<id>': true, 'advisories:<id>': true, 'supports:<id>': true }
+      reminderDays: 5, // Umbral configurable de días sin movimiento (5, 7 o 10)
       globalSearch: '',
       filters: {
         clientSearch: '',
@@ -519,6 +523,7 @@
       if (listsDoc) {
         if (Array.isArray(listsDoc.executives) && listsDoc.executives.length) state.executives = listsDoc.executives;
         if (Array.isArray(listsDoc.referrers) && listsDoc.referrers.length) state.referrers = listsDoc.referrers;
+        if (typeof listsDoc.reminderDays === 'number') state.reminderDays = listsDoc.reminderDays;
       }
       if (localClients.length || localAdvs.length || localSups.length) {
         state.clients = localClients;
@@ -631,7 +636,8 @@
           const data = docItem.data();
           if (Array.isArray(data.executives)) state.executives = data.executives;
           if (Array.isArray(data.referrers)) state.referrers = data.referrers;
-          idbPut('settings', { id: 'lists', executives: state.executives, referrers: state.referrers });
+          if (typeof data.reminderDays === 'number') state.reminderDays = data.reminderDays;
+          idbPut('settings', { id: 'lists', executives: state.executives, referrers: state.referrers, reminderDays: state.reminderDays });
           render();
         }
       }, (err) => { console.error('Error settings:', err); });
@@ -647,17 +653,165 @@
     }
 
     async function saveListsToStore() {
-      const payload = { id: 'lists', executives: state.executives, referrers: state.referrers };
+      const payload = { id: 'lists', executives: state.executives, referrers: state.referrers, reminderDays: state.reminderDays };
       await idbPut('settings', payload);
       if (cloudAvailable && db && currentUser) {
         try {
           await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'settings', 'lists'), {
             executives: state.executives,
-            referrers: state.referrers
+            referrers: state.referrers,
+            reminderDays: state.reminderDays
           }, { merge: true });
         } catch (err) { console.error('Error guardando listas:', err); }
       }
     }
+
+    // ---------------- Mejora #1: Cálculo de días sin movimiento y Reminders ----------------
+    function getDaysSinceUpdate(record) {
+      if (!record) return 0;
+      const refStr = record.updatedAt || record.date || '';
+      if (!refStr) return 0;
+      const refDate = new Date(refStr.length === 10 ? refStr + 'T12:00:00' : refStr);
+      if (isNaN(refDate.getTime())) return 0;
+      const diffMs = Date.now() - refDate.getTime();
+      return Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
+    }
+
+    function isStaleCase(record) {
+      if (!record) return false;
+      if (['Resuelto', 'Pausado'].includes(record.status)) return false;
+      return getDaysSinceUpdate(record) >= state.reminderDays;
+    }
+
+    function renderReminderBadge(record) {
+      if (!isStaleCase(record)) return '';
+      const days = getDaysSinceUpdate(record);
+      const urgent = days >= state.reminderDays + 3;
+      const cls = urgent
+        ? 'bg-rose-100 text-rose-800 border-rose-200'
+        : 'bg-amber-100 text-amber-800 border-amber-200';
+      return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${cls}" title="Sin modificaciones desde hace ${days} días">
+        <i data-lucide="clock" class="w-3 h-3"></i> Sin mov. ${days}d
+      </span>`;
+    }
+
+    window.setReminderDays = async function(days) {
+      state.reminderDays = Number(days) || 5;
+      await saveListsToStore();
+      showToast(`Recordatorio configurado cada ${state.reminderDays} días`);
+      render();
+    };
+
+    window.markContactedToday = async function(colName, id, ev) {
+      if (ev) ev.stopPropagation();
+      const record = state[colName].find(x => x.id === id);
+      if (!record) return;
+      const history = Array.isArray(record.history) ? [...record.history] : [];
+      history.push({ date: nowLabel(), text: 'Marcado como contactado hoy (reminder reiniciado)' });
+      const updated = { ...record, history, updatedAt: new Date().toISOString() };
+      delete updated.id;
+      await saveRecord(colName, updated, id, true);
+      showToast('Contacto registrado hoy. Contador reiniciado.');
+      render();
+    };
+
+    function getClientContactLinks(client) {
+      if (!client) return '';
+      const digits = (client.phone || '').replace(/\D/g, '');
+      const waHref = digits ? `https://wa.me/${digits}?text=${encodeURIComponent(`Hola ${client.name || ''}, te escribo de NISKO para hacer seguimiento de tu caso.`)}` : '';
+      const mailHref = client.email ? `mailto:${client.email}?subject=${encodeURIComponent('Seguimiento de caso - NISKO')}` : '';
+      if (!waHref && !mailHref) return '';
+      return `
+        <div class="flex items-center gap-1.5" onclick="event.stopPropagation()">
+          ${waHref ? `<a href="${waHref}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-semibold transition" title="Abrir chat en WhatsApp"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i> WhatsApp</a>` : ''}
+          ${mailHref ? `<a href="${mailHref}" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-[11px] font-semibold transition" title="Enviar email"><i data-lucide="mail" class="w-3.5 h-3.5"></i> Email</a>` : ''}
+        </div>
+      `;
+    }
+
+    // ---------------- Mejora #2 (Opción A): Importador rápido de mensajes de Gmail / WhatsApp ----------------
+    window.openMessageImporter = function() {
+      openModal('Importar mensaje (Gmail / WhatsApp)', `
+        <form id="msgImportForm" class="space-y-4">
+          <p class="text-xs text-slate-500">Pegá el texto de un correo o mensaje de WhatsApp. NISKO detecta automáticamente si coincide con un cliente, la línea de producto y arma el borrador del caso.</p>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Texto del mensaje *</label>
+            <textarea id="rawMessageInput" rows="5" required placeholder="Ej: Hola Nico, te escribe la Dra. Pérez de Clínica Sur. Necesitamos soporte con una lente RayOne EMV..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none"></textarea>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Tipo de caso</label>
+              <select id="importCaseType" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                <option value="advisory">Asesoramiento comercial</option>
+                <option value="support">Soporte (IOLs / Equipos)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Línea detectada</label>
+              <select id="importLine" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                ${PRODUCT_LINES.map(l => `<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Cliente sugerido</label>
+            <select id="importClientId" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
+              <option value="">-- Crear cliente nuevo con este mensaje --</option>
+              ${state.clients.map(c => `<option value="${c.id}">${escapeHtml(c.name)} (${escapeHtml(c.clinic || 'Sin clínica')})</option>`).join('')}
+            </select>
+          </div>
+          <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button type="button" onclick="document.getElementById('modalCloseBtn').click()" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50">Cancelar</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium flex items-center gap-1.5">
+              <i data-lucide="arrow-right" class="w-4 h-4"></i> Crear borrador en NISKO
+            </button>
+          </div>
+        </form>
+      `, (root) => {
+        const rawInput = root.querySelector('#rawMessageInput');
+        const caseTypeSel = root.querySelector('#importCaseType');
+        const lineSel = root.querySelector('#importLine');
+        const clientSel = root.querySelector('#importClientId');
+
+        // Detección simple en tiempo real al pegar/escribir
+        rawInput.addEventListener('input', () => {
+          const text = rawInput.value.toLowerCase();
+          if (/soporte|problema|inconveniente|falla|rotura|lente|rayone|toric|emv|error/.test(text)) {
+            caseTypeSel.value = 'support';
+          } else if (/presupuesto|cotiz|demo|compra|custom|oculus|asesor/.test(text)) {
+            caseTypeSel.value = 'advisory';
+          }
+          const matchedLine = PRODUCT_LINES.find(l => l !== 'Otro' && text.includes(l.toLowerCase()));
+          if (matchedLine) lineSel.value = matchedLine;
+          const matchedClient = state.clients.find(c =>
+            (c.name && text.includes(c.name.toLowerCase())) ||
+            (c.clinic && c.clinic.length > 3 && text.includes(c.clinic.toLowerCase()))
+          );
+          if (matchedClient) clientSel.value = matchedClient.id;
+        });
+
+        root.querySelector('#msgImportForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const text = rawInput.value.trim();
+          const type = caseTypeSel.value;
+          const line = lineSel.value;
+          const cid = clientSel.value;
+          closeModal();
+
+          if (!cid) {
+            showToast('Primero completá los datos del cliente y luego cargá el caso', 'info');
+            window.openClientModal();
+            return;
+          }
+
+          if (type === 'advisory') {
+            window.openAdvisoryModal(null, cid, { productLine: line, details: text, currentEquipment: 'Consulta importada (Gmail/WhatsApp)' });
+          } else {
+            window.openSupportModal(null, cid, { issue: text, product: line !== 'Otro' ? line : '' });
+          }
+        });
+      });
+    };
 
     window.promptAddListItem = function(field, onAdded) {
       const label = field === 'executive' ? 'ejecutivo de cuentas' : 'referido / quién lo acercó';
@@ -951,6 +1105,7 @@
         .filter(r => ['Inicio', 'Parcial', 'En seguimiento'].includes(r.status))
         .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
         .slice(0, 8);
+      const staleCases = allRecords.filter(r => isStaleCase(r));
 
       mainContainer.innerHTML = `
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -958,9 +1113,43 @@
             <h2 class="text-2xl font-bold text-slate-900">Inicio / Resumen</h2>
             <p class="text-sm text-slate-500">Estado de tus clientes, casos por estadio e historial fotográfico.</p>
           </div>
-          <button onclick="window.openClientModal()" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium shadow-sm transition">
-            <i data-lucide="user-plus" class="w-4 h-4 text-cyan-600"></i> Nuevo Cliente
-          </button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="window.openMessageImporter()" class="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium shadow-sm transition">
+              <i data-lucide="inbox" class="w-4 h-4 text-cyan-400"></i> Importar msg
+            </button>
+            <button onclick="window.openClientModal()" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium shadow-sm transition">
+              <i data-lucide="user-plus" class="w-4 h-4 text-cyan-600"></i> Nuevo Cliente
+            </button>
+          </div>
+        </div>
+
+        <!-- Panel de Recordatorios (Mejora #1) -->
+        <div class="rounded-2xl border ${staleCases.length ? 'bg-amber-50/80 border-amber-200' : 'bg-white border-slate-200/80'} p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-start sm:items-center gap-3">
+            <div class="w-9 h-9 rounded-xl ${staleCases.length ? 'bg-amber-100 text-amber-700' : 'bg-emerald-50 text-emerald-600'} flex items-center justify-center shrink-0">
+              <i data-lucide="${staleCases.length ? 'bell-ring' : 'check-circle-2'}" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <p class="text-sm font-semibold ${staleCases.length ? 'text-amber-900' : 'text-slate-800'}">
+                ${staleCases.length
+                  ? `Tenés ${staleCases.length} caso(s) sin movimiento hace ${state.reminderDays} días o más`
+                  : `¡Todo al día! No hay casos sin movimiento hace ${state.reminderDays}+ días`}
+              </p>
+              <p class="text-xs ${staleCases.length ? 'text-amber-700' : 'text-slate-500'}">
+                ${staleCases.length
+                  ? 'Usá el botón "Contactado hoy" en cada tarjeta para reiniciar el contador.'
+                  : 'Los casos en Inicio, Parcial o En seguimiento se controlan automáticamente.'}
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <label for="reminderDaysSel" class="text-xs font-medium text-slate-600">Avisar cada:</label>
+            <select id="reminderDaysSel" onchange="window.setReminderDays(this.value)" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-cyan-500">
+              <option value="5" ${state.reminderDays === 5 ? 'selected' : ''}>5 días</option>
+              <option value="7" ${state.reminderDays === 7 ? 'selected' : ''}>7 días</option>
+              <option value="10" ${state.reminderDays === 10 ? 'selected' : ''}>10 días</option>
+            </select>
+          </div>
         </div>
 
         <!-- KPIs por Estadio -->
@@ -1029,11 +1218,13 @@
                         <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${isAdv ? 'bg-cyan-100 text-cyan-800' : 'bg-emerald-100 text-emerald-800'}">${item._label}</span>
                         <button onclick="window.navTo('client-detail', '${item.clientId}')" class="font-semibold text-sm text-slate-900 hover:text-cyan-700">${escapeHtml(getClientName(item.clientId))}</button>
                         <span class="text-xs text-slate-400">${formatDate(item.date)}</span>
+                        ${renderReminderBadge(item)}
                       </div>
                       <p class="text-xs text-slate-600 mt-1 ${expanded ? 'whitespace-pre-line' : 'line-clamp-1'}">${isAdv ? escapeHtml([item.productLine, item.product, item.currentEquipment, item.details].filter(Boolean).join(' · ')) : escapeHtml([item.product, item.issue].filter(Boolean).join(' · '))}</p>
                       ${renderTagChips(item.tags)}
                     </div>
                     <div class="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                      ${isStaleCase(item) ? `<button onclick="window.markContactedToday('${item._type}', '${item.id}', event)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200 flex items-center gap-1 transition" title="Registrar contacto hoy y reiniciar reminder"><i data-lucide="check" class="w-3.5 h-3.5"></i> Contactado hoy</button>` : ''}
                       ${photos.length ? `<span class="text-xs text-slate-500 flex items-center gap-1"><i data-lucide="image" class="w-3.5 h-3.5"></i> ${photos.length}</span>` : ''}
                       <button onclick="window.toggleCardExpand('${item._type}', '${item.id}', event)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 flex items-center gap-1 transition">
                         <span>${expanded ? 'Ocultar' : 'Ver más'}</span>
@@ -1173,6 +1364,7 @@
                     ${renderExecutiveSelect('clients', c.id, c.executive || '')}
                     ${renderReferrerSelect('clients', c.id, c.referrer || '')}
                   </div>
+                  ${getClientContactLinks(c) ? `<div class="mt-2.5">${getClientContactLinks(c)}</div>` : ''}
                   ${expanded ? `
                     <div class="mt-3 pt-3 border-t border-slate-100 space-y-2 text-xs text-slate-600">
                       ${c.email ? `<p class="flex items-center gap-2"><i data-lucide="mail" class="w-3.5 h-3.5 text-slate-400"></i> ${escapeHtml(c.email)}</p>` : ''}
@@ -1401,6 +1593,7 @@
                       ${statusBadge(a.status)}
                       <span class="text-xs text-slate-500">Fecha: ${formatDate(a.date)}</span>
                       ${a.nextFollowUp ? `<span class="text-xs text-emerald-700 font-medium">Seg.: ${formatDate(a.nextFollowUp)}</span>` : ''}
+                      ${renderReminderBadge(a)}
                       ${photos.length ? `<span class="text-xs text-slate-500 inline-flex items-center gap-1"><i data-lucide="image" class="w-3.5 h-3.5"></i> ${photos.length}</span>` : ''}
                     </div>
                     <div class="mt-2.5 flex flex-wrap gap-2">
@@ -1412,6 +1605,7 @@
                     ${renderTagChips(a.tags)}
                   </div>
                   <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                    ${isStaleCase(a) ? `<button onclick="window.markContactedToday('advisories', '${a.id}', event)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200 flex items-center gap-1 transition" title="Registrar contacto hoy"><i data-lucide="check" class="w-3.5 h-3.5"></i> Contactado</button>` : ''}
                     <button onclick="window.toggleCardExpand('advisories', '${a.id}', event)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 flex items-center gap-1 transition">
                       <span>${expanded ? 'Ocultar' : 'Ver más'}</span>
                       <i data-lucide="${expanded ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
@@ -1529,6 +1723,7 @@
                       ${statusBadge(s.status)}
                       <span class="text-xs text-slate-500">Fecha: ${formatDate(s.date)}</span>
                       <span class="text-xs font-medium text-slate-700">Producto: ${escapeHtml(s.product)}</span>
+                      ${renderReminderBadge(s)}
                       ${photos.length ? `<span class="text-xs text-slate-500 inline-flex items-center gap-1"><i data-lucide="image" class="w-3.5 h-3.5"></i> ${photos.length}</span>` : ''}
                     </div>
                     <div class="mt-2.5 flex flex-wrap gap-2">
@@ -1548,6 +1743,7 @@
                     ${renderTagChips(s.tags)}
                   </div>
                   <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                    ${isStaleCase(s) ? `<button onclick="window.markContactedToday('supports', '${s.id}', event)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200 flex items-center gap-1 transition" title="Registrar contacto hoy"><i data-lucide="check" class="w-3.5 h-3.5"></i> Contactado</button>` : ''}
                     <button onclick="window.toggleCardExpand('supports', '${s.id}', event)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 flex items-center gap-1 transition">
                       <span>${expanded ? 'Ocultar' : 'Ver más'}</span>
                       <i data-lucide="${expanded ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
@@ -1817,13 +2013,15 @@
       });
     };
 
-    window.openAdvisoryModal = function(id = null, presetClientId = null) {
+    window.openAdvisoryModal = function(id = null, presetClientId = null, presetData = null) {
       if (state.clients.length === 0) {
         showToast('Primero creá un cliente para vincular el asesoramiento', 'info');
         window.openClientModal();
         return;
       }
-      const a = id ? state.advisories.find(x => x.id === id) : { clientId: presetClientId || state.clients[0].id, productLine: 'Custom Surgical', status: 'Inicio', date: todayISO(), tags: [], history: [] };
+      const a = id
+        ? state.advisories.find(x => x.id === id)
+        : { clientId: presetClientId || state.clients[0].id, productLine: 'Custom Surgical', status: 'Inicio', date: todayISO(), tags: [], history: [], ...(presetData || {}) };
       const existingPhotos = id ? getRecordPhotos(a) : [];
       openModal(id ? 'Editar Asesoramiento' : 'Nuevo Asesoramiento', `
         <form id="advForm" class="space-y-4">
@@ -1925,15 +2123,15 @@
           render();
         });
       });
-    };
-
-    window.openSupportModal = function(id = null, presetClientId = null) {
+    window.openSupportModal = function(id = null, presetClientId = null, presetData = null) {
       if (state.clients.length === 0) {
         showToast('Primero creá un cliente para vincular el soporte', 'info');
         window.openClientModal();
         return;
       }
-      const s = id ? state.supports.find(x => x.id === id) : { clientId: presetClientId || state.clients[0].id, status: 'Inicio', date: todayISO(), tags: [], history: [] };
+      const s = id
+        ? state.supports.find(x => x.id === id)
+        : { clientId: presetClientId || state.clients[0].id, status: 'Inicio', date: todayISO(), tags: [], history: [], ...(presetData || {}) };
       const existingPhotos = id ? getRecordPhotos(s) : [];
       openModal(id ? 'Editar Caso de Soporte' : 'Nuevo Caso de Soporte (Lente IO)', `
         <form id="supForm" class="space-y-4">
@@ -2025,6 +2223,7 @@
       });
     };
 
+    window.openSupportModal = function(id = null, presetClientId = null, presetData = null) {
     // Modal de confirmación sin alert/confirm nativos
     window.confirmDelete = function(colName, id, afterFn = null) {
       openModal('Confirmar eliminación', `
@@ -2059,7 +2258,7 @@
     // Arrancar
     async function saveRecord(colName, data, id = null, silent = false) {
       const finalId = id || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'id_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7));
-      const payload = { ...data, id: finalId };
+      const payload = { ...data, updatedAt: data.updatedAt || new Date().toISOString(), id: finalId };
       const idx = state[colName].findIndex(x => x.id === finalId);
       if (idx >= 0) state[colName][idx] = payload;
       else state[colName].push(payload);
