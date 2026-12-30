@@ -247,6 +247,7 @@
       expandedCards: {}, // { 'clients:<id>': true, 'advisories:<id>': true, 'supports:<id>': true }
       reminderDays: 5, // Umbral configurable de días sin movimiento (5, 7 o 10)
       gmailWebAppUrl: localStorage.getItem('nisko_gmail_webapp_url') || '',
+      gmailSyncing: false,
       gmailInbox: [
         {
           id: 'demo_gmail_1',
@@ -1049,8 +1050,8 @@
             </h2>
             <p class="text-sm text-slate-500">Correos etiquetados con <strong>NISKO</strong> en Gmail que aparecen automáticamente para convertir en casos.</p>
           </div>
-          <button onclick="window.syncGmailInbox()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-medium shadow-sm transition">
-            <i data-lucide="refresh-cw" class="w-4 h-4"></i> Sincronizar ahora
+          <button onclick="window.syncGmailInbox()" ${state.gmailSyncing ? 'disabled' : ''} class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 disabled:opacity-70 disabled:cursor-wait text-white text-sm font-medium shadow-sm transition">
+            <i data-lucide="refresh-cw" class="w-4 h-4 ${state.gmailSyncing ? 'animate-spin' : ''}"></i> ${state.gmailSyncing ? 'Sincronizando...' : 'Sincronizar ahora'}
           </button>
         </div>
 
@@ -1081,6 +1082,15 @@
                 </div>
               </div>
               <p class="text-sm text-slate-700 bg-slate-50 border border-slate-100 rounded-xl p-3 whitespace-pre-line">${escapeHtml(m.cuerpo)}</p>
+              ${Array.isArray(m.adjuntos) && m.adjuntos.length ? `
+                <div class="flex flex-wrap gap-2 pt-1">
+                  ${m.adjuntos.map(att => `
+                    <a href="${escapeHtml(att.url)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-medium transition">
+                      <i data-lucide="paperclip" class="w-3.5 h-3.5 text-cyan-600"></i> ${escapeHtml(att.name)}
+                    </a>
+                  `).join('')}
+                </div>
+              ` : ''}
             </div>
           `).join('')}
         </div>
@@ -1100,12 +1110,20 @@
         return;
       }
 
+      state.gmailSyncing = true;
+      render();
+
+      const finish = () => {
+        state.gmailSyncing = false;
+        render();
+      };
+
       const applyItems = (data) => {
         if (data && Array.isArray(data.items)) {
           state.gmailInbox = data.items;
           const pendingCount = data.items.filter(x => !x.procesado).length;
           showToast(`Sincronizado: ${pendingCount} correo(s) pendiente(s)`);
-          render();
+          finish();
           return true;
         }
         return false;
@@ -1153,6 +1171,7 @@
       } catch (err) {
         console.error(err);
         showToast('No se pudo conectar. Revisá que hayas re-implementado el Apps Script con el nuevo doGet(e).', 'error');
+        finish();
       }
     };
 
@@ -1163,16 +1182,12 @@
       const text = `${msg.asunto}\n\n${msg.cuerpo}`;
       const lower = text.toLowerCase();
       const matchedLine = PRODUCT_LINES.find(l => l !== 'Otro' && lower.includes(l.toLowerCase())) || 'Custom Surgical';
-      const cid = state.clients.length ? state.clients[0].id : null;
-      if (!cid) {
-        showToast('Primero creá un cliente para vincular este correo', 'info');
-        window.openClientModal();
-        return;
-      }
+      const cid = state.clients.length ? state.clients[0].id : '__NEW__';
+      const attachments = Array.isArray(msg.adjuntos) ? msg.adjuntos : [];
       if (type === 'advisory') {
-        window.openAdvisoryModal(null, cid, { productLine: matchedLine, currentEquipment: msg.asunto, details: text });
+        window.openAdvisoryModal(null, cid, { productLine: matchedLine, currentEquipment: msg.asunto, details: text, attachments });
       } else {
-        window.openSupportModal(null, cid, { product: matchedLine !== 'Otro' ? matchedLine : '', issue: text });
+        window.openSupportModal(null, cid, { product: matchedLine !== 'Otro' ? matchedLine : '', issue: text, attachments });
       }
       render();
     };
@@ -1621,20 +1636,21 @@
     };
 
     window.openAdvisoryModal = function(id = null, presetClientId = null, presetData = null) {
-      if (!state.clients.length) {
-        showToast('Primero creá un cliente para vincular el asesoramiento', 'info');
-        window.openClientModal();
-        return;
-      }
       const a = id ? state.advisories.find(x => x.id === id) : (presetData || {});
+      const initialClientVal = presetClientId || a?.clientId || (state.clients.length ? state.clients[0].id : '__NEW__');
       openModal(id ? 'Editar Asesoramiento' : 'Nuevo Asesoramiento', `
         <form id="advForm" class="space-y-4">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">Cliente *</label>
-              <select name="clientId" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
-                ${state.clients.map(c => `<option value="${c.id}" ${(presetClientId || a?.clientId) === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+              <select name="clientId" id="advClientSelect" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+                ${state.clients.map(c => `<option value="${c.id}" ${initialClientVal === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                <option value="__NEW__" ${initialClientVal === '__NEW__' ? 'selected' : ''}>+ Crear nuevo cliente...</option>
               </select>
+              <div id="advNewClientFields" class="${initialClientVal === '__NEW__' ? '' : 'hidden'} mt-2 space-y-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                <input name="newClientName" type="text" placeholder="Nombre del nuevo cliente *" class="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white focus:ring-2 focus:ring-cyan-500 outline-none" />
+                <input name="newClientClinic" type="text" placeholder="Clínica / Institución (opcional)" class="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white focus:ring-2 focus:ring-cyan-500 outline-none" />
+              </div>
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">Fecha</label>
@@ -1671,9 +1687,28 @@
           </div>
         </form>
       `, (root) => {
+        const sel = root.querySelector('#advClientSelect');
+        const box = root.querySelector('#advNewClientFields');
+        const nameInp = root.querySelector('input[name="newClientName"]');
+        const toggleNew = () => {
+          const isNew = sel.value === '__NEW__';
+          box.classList.toggle('hidden', !isNew);
+          nameInp.required = isNew;
+        };
+        sel.addEventListener('change', toggleNew);
+        toggleNew();
+
         root.querySelector('#advForm').addEventListener('submit', async (e) => {
           e.preventDefault();
           const data = Object.fromEntries(new FormData(e.target).entries());
+          if (data.clientId === '__NEW__') {
+            const newName = (data.newClientName || '').trim();
+            if (!newName) return;
+            data.clientId = await saveRecord('clients', { name: newName, clinic: (data.newClientClinic || '').trim() }, null, true);
+          }
+          delete data.newClientName;
+          delete data.newClientClinic;
+          if (Array.isArray(a?.attachments) && a.attachments.length) data.attachments = a.attachments;
           await saveRecord('advisories', data, id);
           closeModal();
           render();
@@ -1682,20 +1717,21 @@
     };
 
     window.openSupportModal = function(id = null, presetClientId = null, presetData = null) {
-      if (!state.clients.length) {
-        showToast('Primero creá un cliente para vincular el soporte', 'info');
-        window.openClientModal();
-        return;
-      }
       const s = id ? state.supports.find(x => x.id === id) : (presetData || {});
+      const initialClientVal = presetClientId || s?.clientId || (state.clients.length ? state.clients[0].id : '__NEW__');
       openModal(id ? 'Editar Soporte' : 'Nuevo Soporte (IOLs y Equipos)', `
         <form id="supForm" class="space-y-4">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">Cliente *</label>
-              <select name="clientId" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
-                ${state.clients.map(c => `<option value="${c.id}" ${(presetClientId || s?.clientId) === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+              <select name="clientId" id="supClientSelect" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white">
+                ${state.clients.map(c => `<option value="${c.id}" ${initialClientVal === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                <option value="__NEW__" ${initialClientVal === '__NEW__' ? 'selected' : ''}>+ Crear nuevo cliente...</option>
               </select>
+              <div id="supNewClientFields" class="${initialClientVal === '__NEW__' ? '' : 'hidden'} mt-2 space-y-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                <input name="newClientName" type="text" placeholder="Nombre del nuevo cliente *" class="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white focus:ring-2 focus:ring-emerald-500 outline-none" />
+                <input name="newClientClinic" type="text" placeholder="Clínica / Institución (opcional)" class="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white focus:ring-2 focus:ring-emerald-500 outline-none" />
+              </div>
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">Fecha</label>
@@ -1726,9 +1762,28 @@
           </div>
         </form>
       `, (root) => {
+        const sel = root.querySelector('#supClientSelect');
+        const box = root.querySelector('#supNewClientFields');
+        const nameInp = root.querySelector('input[name="newClientName"]');
+        const toggleNew = () => {
+          const isNew = sel.value === '__NEW__';
+          box.classList.toggle('hidden', !isNew);
+          nameInp.required = isNew;
+        };
+        sel.addEventListener('change', toggleNew);
+        toggleNew();
+
         root.querySelector('#supForm').addEventListener('submit', async (e) => {
           e.preventDefault();
           const data = Object.fromEntries(new FormData(e.target).entries());
+          if (data.clientId === '__NEW__') {
+            const newName = (data.newClientName || '').trim();
+            if (!newName) return;
+            data.clientId = await saveRecord('clients', { name: newName, clinic: (data.newClientClinic || '').trim() }, null, true);
+          }
+          delete data.newClientName;
+          delete data.newClientClinic;
+          if (Array.isArray(s?.attachments) && s.attachments.length) data.attachments = s.attachments;
           await saveRecord('supports', data, id);
           closeModal();
           render();
