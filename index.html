@@ -1,0 +1,2266 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OftalmoCRM - Gestión de Clientes, Asesoramientos y Soporte</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#ecfeff',
+              100: '#cffafe',
+              500: '#06b6d4',
+              600: '#0891b2',
+              700: '#0e7490',
+              800: '#155e75',
+              900: '#164e63'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col lg:flex-row">
+
+  <!-- Barra superior móvil -->
+  <header class="lg:hidden bg-slate-900 text-white px-4 py-3 flex items-center justify-between sticky top-0 z-30 shadow-md">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-400 to-emerald-500 flex items-center justify-center shadow">
+        <i data-lucide="eye" class="w-5 h-5 text-slate-900"></i>
+      </div>
+      <div>
+        <h1 class="font-bold text-sm leading-tight">OftalmoCRM</h1>
+        <p class="text-[11px] text-slate-400">Gestión Personal</p>
+      </div>
+    </div>
+    <button id="mobileMenuBtn" class="p-2 rounded-lg hover:bg-slate-800 transition" aria-label="Abrir menú">
+      <i data-lucide="menu" class="w-6 h-6"></i>
+    </button>
+  </header>
+
+  <!-- Overlay móvil -->
+  <div id="sidebarOverlay" class="fixed inset-0 bg-slate-900/50 z-30 hidden lg:hidden"></div>
+
+  <!-- Barra lateral -->
+  <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-64 bg-slate-900 text-slate-100 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-in-out shrink-0">
+    <div class="p-5 border-b border-slate-800 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-emerald-500 flex items-center justify-center shadow-lg">
+          <i data-lucide="eye" class="w-5 h-5 text-slate-900"></i>
+        </div>
+        <div>
+          <h1 class="font-bold text-base tracking-tight text-white">OftalmoCRM</h1>
+          <p class="text-xs text-slate-400">Clientes &amp; Soporte</p>
+        </div>
+      </div>
+      <button id="closeSidebarBtn" class="lg:hidden p-1.5 rounded-lg hover:bg-slate-800 text-slate-400">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+    </div>
+
+    <nav class="flex-1 p-3 space-y-1 overflow-y-auto scrollbar-thin">
+      <button data-nav="dashboard" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+        <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+        <span>Inicio / Resumen</span>
+      </button>
+      <button data-nav="clients" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+        <i data-lucide="users" class="w-4 h-4"></i>
+        <span>Clientes / Contactos</span>
+      </button>
+      <button data-nav="advisories" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+        <i data-lucide="briefcase-medical" class="w-4 h-4"></i>
+        <span>Asesoramientos</span>
+      </button>
+      <button data-nav="supports" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+        <i data-lucide="wrench" class="w-4 h-4"></i>
+        <span>Soporte / Lentes IO</span>
+      </button>
+    </nav>
+
+    <div class="p-4 border-t border-slate-800 space-y-2.5">
+      <div class="flex items-center justify-between text-xs text-slate-400 px-1">
+        <span>Estado guardado</span>
+        <span id="syncStatus" class="flex items-center gap-1.5 text-emerald-400 font-medium">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Conectando...
+        </span>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button id="exportJsonBtn" class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i> Exportar JSON
+        </button>
+        <button id="exportCsvBtn" class="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition">
+          <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> CSV
+        </button>
+      </div>
+      <button id="importJsonBtn" class="w-full flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-xs font-medium text-cyan-300 border border-slate-700 transition">
+        <i data-lucide="upload" class="w-3.5 h-3.5"></i> Importar respaldo JSON
+      </button>
+      <input id="importJsonInput" type="file" accept="application/json" class="hidden" />
+    </div>
+  </aside>
+
+  <!-- Contenido principal -->
+  <main class="flex-1 min-w-0 flex flex-col">
+    <!-- Buscador Global persistente -->
+    <div class="bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-3 sticky top-14 lg:top-0 z-20 flex items-center gap-3">
+      <div class="relative flex-1 max-w-2xl">
+        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+        <input id="globalSearchInput" type="text" placeholder="Buscador global: cliente, clínica, equipo, marca, estadio o etiqueta..." class="w-full pl-10 pr-9 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500 transition" />
+        <button id="globalSearchClear" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <button onclick="window.openAdvisoryModal()" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-semibold shadow-sm transition shrink-0">
+        <i data-lucide="plus" class="w-4 h-4"></i> Nuevo Ases.
+      </button>
+      <button onclick="window.openSupportModal()" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition shrink-0">
+        <i data-lucide="wrench" class="w-4 h-4"></i> Nuevo Sop.
+      </button>
+    </div>
+
+    <div id="mainContainer" class="p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
+      <!-- Se renderiza dinámicamente -->
+    </div>
+  </main>
+
+  <!-- Contenedor de notificaciones Toast -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Modal genérico (Formularios / Detalles / Confirmación) -->
+  <div id="modalBackdrop" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+    <div id="modalBox" class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+        <h3 id="modalTitle" class="text-lg font-semibold text-slate-900">Título</h3>
+        <button id="modalCloseBtn" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="modalBody" class="p-5 overflow-y-auto scrollbar-thin flex-1"></div>
+    </div>
+  </div>
+
+  <!-- Lightbox para ampliar fotos -->
+  <div id="lightbox" class="fixed inset-0 bg-slate-950/90 z-50 hidden items-center justify-center p-4">
+    <div class="absolute top-4 right-4 flex items-center gap-2">
+      <a id="lightboxDownload" href="#" download="oftalmocrm-foto.jpg" class="px-3 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-medium flex items-center gap-1.5 transition">
+        <i data-lucide="download" class="w-4 h-4"></i> Descargar
+      </a>
+      <button id="lightboxClose" class="p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+    </div>
+    <img id="lightboxImg" src="" alt="Vista ampliada" class="max-w-full max-h-[85vh] rounded-xl shadow-2xl object-contain" />
+  </div>
+
+  <!-- Script principal con Firebase Firestore + Fallback IndexedDB -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, addDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // Configuración global segura
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+
+    let app = null;
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let cloudAvailable = false;
+
+    // Constantes de dominio
+    const STAGES = ['Inicio', 'Parcial', 'En seguimiento', 'Resuelto', 'Pausado'];
+    const SUGGESTED_TAGS = [
+      'Microscopio', 'Lámpara de Hendidura', 'Urgente', 'Presupuesto',
+      'Caso enviado a Rayner', 'Demo', 'Feedback', 'Post-quirúrgico',
+      'Capacitación', 'Seguimiento'
+    ];
+    const PRODUCT_LINES = [
+      'Custom Surgical', 'Oculus Surgical', 'Rayner', 'Alchimia',
+      'Pércodis', 'Heil Pharma', 'Surgistar', 'Otro'
+    ];
+    const DEFAULT_EXECUTIVES = [
+      'Nancy Aguilar',
+      'Daniel Cabañes',
+      'Miguel Zamora',
+      'Antonio Trejo',
+      'Aniam Rangel'
+    ];
+    const DEFAULT_REFERRERS = [
+      'Proveedor',
+      'Matías Iskowitz (CEO)',
+      'Matías Gabrielli (Back Office)',
+      'Gonzalo Farias (Back Office)',
+      'Alejandro Gil (Analista de Cálculo de LIOs)',
+      'Milagros Villarraso (Especialista de Producto)',
+      'Antonella Cogorno (Especialista de Producto)',
+      'Julieta Giampaoli (Jefa de Área de Producto)',
+      'Aldana Mancilla Pais (Marketing)',
+      'Clara Borghesan (MKT)'
+    ];
+    const DEFAULT_EXECUTIVES = ['Ejecutivo A', 'Ejecutivo B', 'Ejecutivo C'];
+    const DEFAULT_REFERRERS = ['Colega / Referencia médica', 'Distribuidor regional', 'Evento / Congreso'];
+
+    // Imagen SVG embebida de muestra para el seed inicial
+    const SAMPLE_PHOTO_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
+        <defs>
+          <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#0f172a"/>
+            <stop offset="100%" stop-color="#155e75"/>
+          </linearGradient>
+        </defs>
+        <rect width="800" height="500" fill="url(#bg)"/>
+        <circle cx="400" cy="220" r="95" fill="none" stroke="#22d3ee" stroke-width="6" opacity="0.8"/>
+        <circle cx="400" cy="220" r="52" fill="#06b6d4" opacity="0.25"/>
+        <circle cx="400" cy="220" r="24" fill="#ecfeff" opacity="0.9"/>
+        <text x="400" y="365" font-family="Inter, Arial, sans-serif" font-size="26" font-weight="bold" fill="#f8fafc" text-anchor="middle">Registro Fotográfico de Muestra</text>
+        <text x="400" y="400" font-family="Inter, Arial, sans-serif" font-size="16" fill="#94a3b8" text-anchor="middle">Adaptador MicroREC · Microscopio Quirúrgico</text>
+      </svg>`
+    );
+
+    // Estado en memoria
+    const state = {
+      view: 'dashboard', // 'dashboard' | 'clients' | 'advisories' | 'supports' | 'client-detail' | 'search'
+      selectedClientId: null,
+      clients: [],
+      advisories: [],
+      supports: [],
+      photos: [], // Colección separada registro_fotos: { id, recordId, recordType, dataUrl, createdAt }
+      executives: [...DEFAULT_EXECUTIVES],
+      referrers: [...DEFAULT_REFERRERS],
+      expandedCards: {}, // { 'clients:<id>': true, 'advisories:<id>': true, 'supports:<id>': true }
+      globalSearch: '',
+      filters: {
+        clientSearch: '',
+        clientCity: '',
+        clientTag: '',
+        clientExecutive: '',
+        clientReferrer: '',
+        advisorySearch: '',
+        advisoryLine: '',
+        advisoryStatus: '',
+        advisoryTag: '',
+        advisoryExecutive: '',
+        advisoryReferrer: '',
+        supportSearch: '',
+        supportStatus: '',
+        supportTag: '',
+        supportExecutive: '',
+        supportReferrer: ''
+      },
+      dataLoaded: { clients: false, advisories: false, supports: false, photos: false },
+      seeded: false
+    };
+
+    // Referencias DOM
+    const mainContainer = document.getElementById('mainContainer');
+    const syncStatus = document.getElementById('syncStatus');
+    const sidebar = document.getElementById('sidebar');
+    const sidebarOverlay = document.getElementById('sidebarOverlay');
+    const modalBackdrop = document.getElementById('modalBackdrop');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalBody = document.getElementById('modalBody');
+    const lightbox = document.getElementById('lightbox');
+    const lightboxImg = document.getElementById('lightboxImg');
+    const lightboxDownload = document.getElementById('lightboxDownload');
+    const globalSearchInput = document.getElementById('globalSearchInput');
+    const globalSearchClear = document.getElementById('globalSearchClear');
+
+    // ---------------- IndexedDB Fallback Local ----------------
+    const IDB_NAME = 'oftalmocrm_db_v2';
+    const IDB_VERSION = 1;
+    let idbInstance = null;
+
+    function openIDB() {
+      return new Promise((resolve, reject) => {
+        if (idbInstance) return resolve(idbInstance);
+        const req = indexedDB.open(IDB_NAME, IDB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const idb = e.target.result;
+          ['clients', 'advisories', 'supports', 'registro_fotos', 'settings'].forEach(store => {
+            if (!idb.objectStoreNames.contains(store)) {
+              idb.createObjectStore(store, { keyPath: 'id' });
+            }
+          });
+        };
+        req.onsuccess = (e) => { idbInstance = e.target.result; resolve(idbInstance); };
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function idbPut(storeName, item) {
+      try {
+        const idb = await openIDB();
+        return new Promise((resolve, reject) => {
+          const tx = idb.transaction(storeName, 'readwrite');
+          tx.objectStore(storeName).put(item);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (e) { console.warn('IDB put error:', e); }
+    }
+
+    async function idbDelete(storeName, id) {
+      try {
+        const idb = await openIDB();
+        return new Promise((resolve, reject) => {
+          const tx = idb.transaction(storeName, 'readwrite');
+          tx.objectStore(storeName).delete(id);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (e) { console.warn('IDB delete error:', e); }
+    }
+
+    async function idbGetAll(storeName) {
+      try {
+        const idb = await openIDB();
+        return new Promise((resolve, reject) => {
+          const tx = idb.transaction(storeName, 'readonly');
+          const req = tx.objectStore(storeName).getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+      } catch (e) { return []; }
+    }
+
+    // ---------------- Utilidades ----------------
+    function todayISO() {
+      return new Date().toISOString().split('T')[0];
+    }
+
+    function nowLabel() {
+      const d = new Date();
+      return d.toLocaleDateString('es-AR') + ' ' + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function addDaysISO(days) {
+      const d = new Date();
+      d.setDate(d.getDate() + days);
+      return d.toISOString().split('T')[0];
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
+    }
+
+    function formatDate(iso) {
+      if (!iso) return '—';
+      const [y, m, d] = iso.split('-');
+      if (!y || !m || !d) return iso;
+      return `${d}/${m}/${y}`;
+    }
+
+    function showToast(message, type = 'success') {
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        info: 'bg-slate-800 text-white'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2 transition-all duration-300 ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      document.getElementById('toastContainer').appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    function getClientName(clientId) {
+      const c = state.clients.find(x => x.id === clientId);
+      return c ? c.name : 'Cliente desconocido';
+    }
+
+    function getClientClinic(clientId) {
+      const c = state.clients.find(x => x.id === clientId);
+      return c ? c.clinic : '';
+    }
+
+    function getEffectiveExecutive(record) {
+      if (record && record.executive) return record.executive;
+      if (record && record.clientId) {
+        const c = state.clients.find(x => x.id === record.clientId);
+        return c ? (c.executive || '') : '';
+      }
+      return '';
+    }
+
+    function getEffectiveReferrer(record) {
+      if (record && record.referrer) return record.referrer;
+      if (record && record.clientId) {
+        const c = state.clients.find(x => x.id === record.clientId);
+        return c ? (c.referrer || '') : '';
+      }
+      return '';
+    }
+
+    function isExpanded(colName, id) {
+      return !!state.expandedCards[`${colName}:${id}`];
+    }
+
+    window.toggleCardExpand = function(colName, id, ev) {
+      if (ev) ev.stopPropagation();
+      const key = `${colName}:${id}`;
+      state.expandedCards[key] = !state.expandedCards[key];
+      render();
+    };
+
+    function renderStageSelect(colName, recordId, currentStatus) {
+      const normalized = STAGES.includes(currentStatus) ? currentStatus : 'Inicio';
+      return `
+        <select onclick="event.stopPropagation()" onchange="event.stopPropagation(); window.quickChangeStage('${colName}', '${recordId}', this.value)" title="Cambiar estadio rápido"
+          class="text-xs font-semibold rounded-full px-2.5 py-1 border border-slate-200 bg-slate-50 hover:bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-cyan-500 cursor-pointer transition">
+          ${STAGES.map(st => `<option value="${st}" ${normalized === st ? 'selected' : ''}>${st}</option>`).join('')}
+        </select>
+      `;
+    }
+
+    function renderExecutiveSelect(colName, recordId, currentVal) {
+      const options = [...new Set([...state.executives, ...(currentVal ? [currentVal] : [])])];
+      return `
+        <div onclick="event.stopPropagation()" class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1">
+          <i data-lucide="user-check" class="w-3.5 h-3.5 text-cyan-600 shrink-0"></i>
+          <select onchange="event.stopPropagation(); window.quickChangeAssign('${colName}', '${recordId}', 'executive', this.value)" title="Ejecutivo de cuentas asignado"
+            class="text-xs font-medium bg-transparent text-slate-700 focus:outline-none cursor-pointer max-w-[150px] truncate">
+            <option value="">Sin asignar</option>
+            ${options.map(opt => `<option value="${escapeHtml(opt)}" ${currentVal === opt ? 'selected' : ''}>${escapeHtml(opt)}</option>`).join('')}
+            <option value="__ADD_NEW__">+ Agregar ejecutivo...</option>
+          </select>
+        </div>
+      `;
+    }
+
+    function renderReferrerSelect(colName, recordId, currentVal) {
+      const options = [...new Set([...state.referrers, ...(currentVal ? [currentVal] : [])])];
+      return `
+        <div onclick="event.stopPropagation()" class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1">
+          <i data-lucide="share-2" class="w-3.5 h-3.5 text-emerald-600 shrink-0"></i>
+          <select onchange="event.stopPropagation(); window.quickChangeAssign('${colName}', '${recordId}', 'referrer', this.value)" title="Acercado por / Referido"
+            class="text-xs font-medium bg-transparent text-slate-700 focus:outline-none cursor-pointer max-w-[150px] truncate">
+            <option value="">Directo / Sin referido</option>
+            ${options.map(opt => `<option value="${escapeHtml(opt)}" ${currentVal === opt ? 'selected' : ''}>${escapeHtml(opt)}</option>`).join('')}
+            <option value="__ADD_NEW__">+ Agregar referido...</option>
+          </select>
+        </div>
+      `;
+    }
+
+    function setSyncBadge(mode) {
+      if (mode === 'cloud') {
+        syncStatus.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Guardado en la nube`;
+      } else if (mode === 'local') {
+        syncStatus.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span> Guardado local`;
+      } else if (mode === 'error') {
+        syncStatus.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-400"></span> Sin conexión`;
+      } else {
+        syncStatus.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Conectando...`;
+      }
+    }
+
+    // Compresión de imágenes en cliente (Canvas JPEG 0.72, máx 900px)
+    function compressImage(file, maxWidth = 900, quality = 0.72) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('No se pudo leer la imagen'));
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Formato de imagen inválido'));
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            let w = img.width;
+            let h = img.height;
+            if (w > maxWidth) {
+              h = Math.round((h * maxWidth) / w);
+              w = maxWidth;
+            }
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // ---------------- Inicialización de Firebase + IndexedDB ----------------
+    async function initDataLayer() {
+      // 1. Cargar primero copia local desde IndexedDB para arranque instantáneo
+      const [localClients, localAdvs, localSups, localPhotos, localSettings] = await Promise.all([
+        idbGetAll('clients'),
+        idbGetAll('advisories'),
+        idbGetAll('supports'),
+        idbGetAll('registro_fotos'),
+        idbGetAll('settings')
+      ]);
+      const listsDoc = localSettings.find(x => x.id === 'lists');
+      if (listsDoc) {
+        if (Array.isArray(listsDoc.executives) && listsDoc.executives.length) state.executives = listsDoc.executives;
+        if (Array.isArray(listsDoc.referrers) && listsDoc.referrers.length) state.referrers = listsDoc.referrers;
+      }
+      if (localClients.length || localAdvs.length || localSups.length) {
+        state.clients = localClients;
+        state.advisories = localAdvs;
+        state.supports = localSups;
+        state.photos = localPhotos;
+        sortState();
+        render();
+      }
+
+      if (!firebaseConfig) {
+        cloudAvailable = false;
+        setSyncBadge('local');
+        render();
+        return;
+      }
+
+      try {
+        app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+
+        if (!currentUser) {
+          cloudAvailable = false;
+          setSyncBadge('local');
+          return;
+        }
+
+        cloudAvailable = true;
+        setSyncBadge('cloud');
+        subscribeCollections();
+      } catch (err) {
+        console.error('Error inicializando Firebase:', err);
+        cloudAvailable = false;
+        setSyncBadge('local');
+        render();
+      }
+    }
+
+    function sortState() {
+      state.clients.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+      state.advisories.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      state.supports.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    }
+
+    function userCol(name) {
+      return collection(db, 'artifacts', appId, 'users', currentUser.uid, name);
+    }
+
+    function subscribeCollections() {
+      if (!currentUser) return;
+
+      onSnapshot(userCol('clients'), (snap) => {
+        state.clients = snap.docs.map(d => {
+          const item = { id: d.id, ...d.data() };
+          idbPut('clients', item);
+          return item;
+        });
+        state.dataLoaded.clients = true;
+        sortState();
+        maybeSeedData();
+        render();
+      }, (err) => { console.error('Error clientes:', err); setSyncBadge('local'); });
+
+      onSnapshot(userCol('advisories'), (snap) => {
+        state.advisories = snap.docs.map(d => {
+          const item = { id: d.id, ...d.data() };
+          idbPut('advisories', item);
+          return item;
+        });
+        state.dataLoaded.advisories = true;
+        sortState();
+        maybeSeedData();
+        render();
+      }, (err) => { console.error('Error asesoramientos:', err); setSyncBadge('local'); });
+
+      onSnapshot(userCol('supports'), (snap) => {
+        state.supports = snap.docs.map(d => {
+          const item = { id: d.id, ...d.data() };
+          idbPut('supports', item);
+          return item;
+        });
+        state.dataLoaded.supports = true;
+        sortState();
+        maybeSeedData();
+        render();
+      }, (err) => { console.error('Error soportes:', err); setSyncBadge('local'); });
+
+      onSnapshot(userCol('registro_fotos'), (snap) => {
+        state.photos = snap.docs.map(d => {
+          const item = { id: d.id, ...d.data() };
+          idbPut('registro_fotos', item);
+          return item;
+        });
+        state.dataLoaded.photos = true;
+        render();
+      }, (err) => { console.error('Error fotos:', err); });
+
+      onSnapshot(userCol('settings'), (snap) => {
+        const docItem = snap.docs.find(d => d.id === 'lists');
+        if (docItem) {
+          const data = docItem.data();
+          if (Array.isArray(data.executives)) state.executives = data.executives;
+          if (Array.isArray(data.referrers)) state.referrers = data.referrers;
+          idbPut('settings', { id: 'lists', executives: state.executives, referrers: state.referrers });
+          render();
+        }
+      }, (err) => { console.error('Error settings:', err); });
+    }
+
+    async function maybeSeedData() {
+      // Arranca vacío por solicitud del usuario (sin datos de ejemplo)
+      state.seeded = true;
+    }
+
+    async function seedInitialData() {
+      // Deshabilitado para iniciar con la base limpia
+    }
+      state.seeded = true;
+      await seedInitialData();
+    }
+
+    async function seedInitialData() {
+      const c1 = await saveRecord('clients', {
+        name: 'Dr. Martín Echeverría',
+        clinic: 'Instituto de la Visión Belgrano',
+        role: 'Cirujano Oftalmólogo',
+        phone: '+54 9 11 5432-8910',
+        email: 'mecheverria@visionbelgrano.com.ar',
+        city: 'CABA - Belgrano',
+        equipment: 'Microscopio Zeiss OPMI Lumera 700, Lámpara de hendidura Haag-Streit BQ 900',
+        executive: 'Ejecutivo A',
+        referrer: 'Evento / Congreso',
+        tags: ['Microscopio', 'Demo'],
+        notes: 'Muy interesado en visualización 3D y documentación quirúrgica.',
+        createdAt: new Date().toISOString()
+      }, null, true);
+
+      const c2 = await saveRecord('clients', {
+        name: 'Dra. Carolina Méndez',
+        clinic: 'Centro Oftalmológico del Sur',
+        role: 'Directora Médica',
+        phone: '+54 9 11 6789-2214',
+        email: 'cmendez@cosur.com.ar',
+        city: 'La Plata',
+        equipment: 'Lámpara de hendidura Topcon SL-D701, Facoemulsificador Centurion',
+        executive: 'Ejecutivo B',
+        referrer: 'Colega / Referencia médica',
+        tags: ['Lámpara de hendidura', 'Seguimiento'],
+        notes: 'Coloca alto volumen de lentes intraoculares trifocales y tóricas.',
+        createdAt: new Date().toISOString()
+      }, null, true);
+
+      const a1 = await saveRecord('advisories', {
+        clientId: c1,
+        currentEquipment: 'Asesoramiento para complementar Microscopio Zeiss OPMI Lumera 700',
+        productLine: 'Custom Surgical',
+        product: 'Adaptador MicroREC',
+        details: 'Se enviaron especificaciones técnicas del adaptador MicroREC y videos comparativos de grabación en HD con smartphone.',
+        executive: 'Ejecutivo A',
+        referrer: 'Evento / Congreso',
+        status: 'Parcial',
+        tags: ['Microscopio', 'Presupuesto', 'Demo'],
+        date: addDaysISO(-4),
+        nextFollowUp: addDaysISO(2),
+        history: [
+          { date: addDaysISO(-4), text: 'Estadio inicial: Inicio. Reunión de presentación realizada.' },
+          { date: addDaysISO(-2), text: 'Cambio a Parcial: Presupuesto y ficha técnica enviados por WhatsApp.' }
+        ]
+      }, null, true);
+
+      // Guardar foto de muestra en la colección separada registro_fotos
+      await savePhoto(a1, 'advisory', SAMPLE_PHOTO_SVG);
+
+      await saveRecord('advisories', {
+        clientId: c2,
+        currentEquipment: 'Consulta de compatibilidad con Lámpara de hendidura Topcon SL-D701',
+        productLine: 'Oculus Surgical',
+        product: 'Sistema BIOM',
+        details: 'Consulta por sistema de visualización de fondo de ojo BIOM y compatibilidad con su microscopio auxiliar.',
+        executive: 'Ejecutivo B',
+        referrer: 'Colega / Referencia médica',
+        status: 'Inicio',
+        tags: ['Lámpara de hendidura', 'Seguimiento'],
+        date: addDaysISO(-2),
+        nextFollowUp: addDaysISO(5),
+        history: [
+          { date: addDaysISO(-2), text: 'Estadio inicial: Inicio. Consulta recibida.' }
+        ]
+      }, null, true);
+
+      await saveRecord('supports', {
+        clientId: c2,
+        product: 'Lente Intraocular Tórica (Lote #IO-2026-44)',
+        issue: 'Dificultad leve en el despliegue del háptico durante el implante en ojo derecho.',
+        resolution: 'Se revisó técnica de carga del cartucho con la instrumentista, se verificó hidratación y se envió protocolo de revisión al departamento técnico. Caso resuelto sin complicaciones.',
+        executive: 'Ejecutivo B',
+        referrer: 'Colega / Referencia médica',
+        status: 'Resuelto',
+        tags: ['Post-quirúrgico', 'Capacitación', 'Garantía'],
+        date: addDaysISO(-6),
+        history: [
+          { date: addDaysISO(-6), text: 'Estadio inicial: Inicio. Reporte recibido desde quirófano.' },
+          { date: addDaysISO(-5), text: 'Cambio a Resuelto. Capacitación de carga realizada con equipo quirúrgico.' }
+        ]
+      }, null, true);
+    }
+
+    async function saveListsToStore() {
+      const payload = { id: 'lists', executives: state.executives, referrers: state.referrers };
+      await idbPut('settings', payload);
+      if (cloudAvailable && db && currentUser) {
+        try {
+          await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'settings', 'lists'), {
+            executives: state.executives,
+            referrers: state.referrers
+          }, { merge: true });
+        } catch (err) { console.error('Error guardando listas:', err); }
+      }
+    }
+
+    window.promptAddListItem = function(field, onAdded) {
+      const label = field === 'executive' ? 'ejecutivo de cuentas' : 'referido / quién lo acercó';
+      openModal(`Agregar ${label}`, `
+        <form id="addListItemForm" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Nombre del ${label}</label>
+            <input name="newName" required placeholder="Ej: Juan Pérez..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="document.getElementById('modalCloseBtn').click()" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50">Cancelar</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-medium">Agregar y asignar</button>
+          </div>
+        </form>
+      `, (root) => {
+        const inp = root.querySelector('input[name="newName"]');
+        inp.focus();
+        root.querySelector('#addListItemForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const name = new FormData(e.target).get('newName').trim();
+          if (!name) return;
+          const listKey = field === 'executive' ? 'executives' : 'referrers';
+          if (!state[listKey].includes(name)) {
+            state[listKey].push(name);
+            state[listKey].sort((a, b) => a.localeCompare(b));
+            await saveListsToStore();
+          }
+          closeModal();
+          if (onAdded) await onAdded(name);
+          render();
+        });
+      });
+    };
+
+    window.quickChangeAssign = async function(colName, id, field, value) {
+      const record = state[colName].find(x => x.id === id);
+      if (!record) return;
+
+      const applyValue = async (finalVal) => {
+        const fieldLabel = field === 'executive' ? 'Ejecutivo de cuentas' : 'Referido / Acercado por';
+        const history = Array.isArray(record.history) ? [...record.history] : [];
+        if (colName !== 'clients') {
+          history.push({ date: nowLabel(), text: `${fieldLabel} actualizado a: ${finalVal || 'Sin asignar'}` });
+        }
+        const updated = { ...record, [field]: finalVal, ...(colName !== 'clients' ? { history } : {}) };
+        delete updated.id;
+        await saveRecord(colName, updated, id, true);
+        showToast(`${fieldLabel} actualizado`);
+        render();
+      };
+
+      if (value === '__ADD_NEW__') {
+        render(); // Revertir visualmente el select hasta confirmar
+        window.promptAddListItem(field, applyValue);
+        return;
+      }
+      await applyValue(value);
+    };
+
+    // Agregar nota rápida al mini historial de un caso
+    window.addQuickNote = async function(colName, id) {
+      const record = state[colName].find(x => x.id === id);
+      if (!record) return;
+      openModal('Agregar nota de avance', `
+        <form id="noteForm" class="space-y-4">
+          <p class="text-xs text-slate-500">Se agregará al historial cronológico de trazabilidad de este caso.</p>
+          <textarea name="note" required rows="3" placeholder="Ej: Se envió presupuesto actualizado, cliente pidió coordinar demo el martes..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none"></textarea>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="document.getElementById('modalCloseBtn').click()" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50">Cancelar</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-medium">Agregar nota</button>
+          </div>
+        </form>
+      `, (root) => {
+        root.querySelector('#noteForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const text = new FormData(e.target).get('note').trim();
+          if (!text) return;
+          const history = Array.isArray(record.history) ? [...record.history] : [];
+          history.push({ date: nowLabel(), text });
+          const updated = { ...record, history };
+          delete updated.id;
+          await saveRecord(colName, updated, id, true);
+          closeModal();
+          showToast('Nota de avance registrada');
+          render();
+        });
+      });
+    };
+
+    // ---------------- Navegación y Buscador Global ----------------
+    function navigate(view, clientId = null) {
+      state.view = view;
+      state.selectedClientId = clientId;
+      closeSidebar();
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    globalSearchInput.addEventListener('input', (e) => {
+      state.globalSearch = e.target.value;
+      globalSearchClear.classList.toggle('hidden', !state.globalSearch);
+      if (state.globalSearch.trim()) {
+        state.view = 'search';
+      } else if (state.view === 'search') {
+        state.view = 'dashboard';
+      }
+      render();
+    });
+
+    globalSearchClear.addEventListener('click', () => {
+      state.globalSearch = '';
+      globalSearchInput.value = '';
+      globalSearchClear.classList.add('hidden');
+      if (state.view === 'search') navigate('dashboard');
+    });
+
+    function updateNavHighlight() {
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const target = btn.dataset.nav;
+        const active = (state.view === target) || (state.view === 'client-detail' && target === 'clients');
+        btn.className = active
+          ? 'nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition bg-cyan-500/15 text-cyan-300 border border-cyan-500/20'
+          : 'nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition text-slate-300 hover:bg-slate-800 hover:text-white border border-transparent';
+      });
+    }
+
+    // Sidebar móvil
+    document.getElementById('mobileMenuBtn').addEventListener('click', () => {
+      sidebar.classList.remove('-translate-x-full');
+      sidebarOverlay.classList.remove('hidden');
+    });
+    function closeSidebar() {
+      sidebar.classList.add('-translate-x-full');
+      sidebarOverlay.classList.add('hidden');
+    }
+    document.getElementById('closeSidebarBtn').addEventListener('click', closeSidebar);
+    sidebarOverlay.addEventListener('click', closeSidebar);
+
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (state.globalSearch) {
+          state.globalSearch = '';
+          globalSearchInput.value = '';
+          globalSearchClear.classList.add('hidden');
+        }
+        navigate(btn.dataset.nav);
+      });
+    });
+
+    // Modal & Lightbox
+    function openModal(title, html, onMount = null) {
+      modalTitle.textContent = title;
+      modalBody.innerHTML = html;
+      modalBackdrop.classList.remove('hidden');
+      modalBackdrop.classList.add('flex');
+      lucide.createIcons();
+      if (onMount) onMount(modalBody);
+    }
+
+    function closeModal() {
+      modalBackdrop.classList.add('hidden');
+      modalBackdrop.classList.remove('flex');
+      modalBody.innerHTML = '';
+    }
+
+    document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
+    modalBackdrop.addEventListener('click', (e) => {
+      if (e.target === modalBackdrop) closeModal();
+    });
+
+    window.openLightbox = function(src) {
+      lightboxImg.src = src;
+      lightboxDownload.href = src;
+      lightbox.classList.remove('hidden');
+      lightbox.classList.add('flex');
+      lucide.createIcons();
+    };
+    document.getElementById('lightboxClose').addEventListener('click', () => {
+      lightbox.classList.add('hidden');
+      lightbox.classList.remove('flex');
+    });
+    lightbox.addEventListener('click', (e) => {
+      if (e.target === lightbox) {
+        lightbox.classList.add('hidden');
+        lightbox.classList.remove('flex');
+      }
+    });
+
+    // ---------------- Renderizado principal ----------------
+    function render() {
+      updateNavHighlight();
+      if (state.view === 'dashboard') renderDashboard();
+      else if (state.view === 'clients') renderClients();
+      else if (state.view === 'client-detail') renderClientDetail();
+      else if (state.view === 'advisories') renderAdvisories();
+      else if (state.view === 'supports') renderSupports();
+      else if (state.view === 'search') renderGlobalSearch();
+      lucide.createIcons();
+    }
+
+    // Vista Resultados Buscador Global
+    function renderGlobalSearch() {
+      const q = state.globalSearch.trim().toLowerCase();
+      const matchedClients = state.clients.filter(c =>
+        [c.name, c.clinic, c.role, c.city, c.equipment, c.notes, c.executive, c.referrer, ...(c.tags || [])].some(v => (v || '').toLowerCase().includes(q))
+      );
+      const matchedAdvs = state.advisories.filter(a =>
+        [getClientName(a.clientId), getClientClinic(a.clientId), a.productLine, a.product, a.currentEquipment, a.details, a.status, getEffectiveExecutive(a), getEffectiveReferrer(a), ...(a.tags || [])].some(v => (v || '').toLowerCase().includes(q))
+      );
+      const matchedSups = state.supports.filter(s =>
+        [getClientName(s.clientId), getClientClinic(s.clientId), s.product, s.issue, s.resolution, s.status, getEffectiveExecutive(s), getEffectiveReferrer(s), ...(s.tags || [])].some(v => (v || '').toLowerCase().includes(q))
+      );
+
+      const total = matchedClients.length + matchedAdvs.length + matchedSups.length;
+      mainContainer.innerHTML = `
+        <div>
+          <h2 class="text-2xl font-bold text-slate-900">Resultados para "${escapeHtml(state.globalSearch)}"</h2>
+          <p class="text-sm text-slate-500">${total} coincidencia(s) encontradas en clientes, asesoramientos y soportes.</p>
+        </div>
+
+        ${total === 0 ? `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">No se encontraron resultados. Probá con otro término, etiqueta o estadio.</div>` : ''}
+
+        ${matchedClients.length ? `
+          <div class="space-y-3">
+            <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500">Clientes (${matchedClients.length})</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${matchedClients.map(c => `
+                <div onclick="window.navTo('client-detail', '${c.id}')" class="bg-white p-4 rounded-2xl border border-slate-200 hover:border-cyan-400 cursor-pointer transition">
+                  <p class="font-bold text-slate-900">${escapeHtml(c.name)}</p>
+                  <p class="text-xs text-cyan-700">${escapeHtml(c.clinic)} · ${escapeHtml(c.city || '')}</p>
+                  ${renderTagChips(c.tags)}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        ${matchedAdvs.length ? `
+          <div class="space-y-3">
+            <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500">Asesoramientos (${matchedAdvs.length})</h3>
+            ${matchedAdvs.map(a => `
+              <div class="bg-white p-4 rounded-2xl border border-slate-200 flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <button onclick="window.navTo('client-detail', '${a.clientId}')" class="font-bold text-slate-900 hover:text-cyan-700">${escapeHtml(getClientName(a.clientId))}</button>
+                    <span class="text-xs px-2 py-0.5 rounded bg-cyan-50 text-cyan-800 font-medium">${escapeHtml(a.productLine)}</span>
+                    ${statusBadge(a.status)}
+                  </div>
+                  <p class="text-xs text-slate-600 mt-1">${escapeHtml(a.details)}</p>
+                  ${renderTagChips(a.tags)}
+                </div>
+                <button onclick="window.openAdvisoryModal('${a.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
+
+        ${matchedSups.length ? `
+          <div class="space-y-3">
+            <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500">Soporte / Lentes IO (${matchedSups.length})</h3>
+            ${matchedSups.map(s => `
+              <div class="bg-white p-4 rounded-2xl border border-slate-200 flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <button onclick="window.navTo('client-detail', '${s.clientId}')" class="font-bold text-slate-900 hover:text-cyan-700">${escapeHtml(getClientName(s.clientId))}</button>
+                    <span class="text-xs font-medium text-emerald-700">${escapeHtml(s.product)}</span>
+                    ${statusBadge(s.status)}
+                  </div>
+                  <p class="text-xs text-slate-600 mt-1">${escapeHtml(s.issue)}</p>
+                  ${renderTagChips(s.tags)}
+                </div>
+                <button onclick="window.openSupportModal('${s.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
+      `;
+    }
+
+    // 1. Vista Dashboard
+    function renderDashboard() {
+      const allRecords = [
+        ...state.advisories.map(a => ({ ...a, _type: 'advisories', _label: 'Asesoramiento' })),
+        ...state.supports.map(s => ({ ...s, _type: 'supports', _label: 'Soporte' }))
+      ];
+
+      const countStage = (st) => allRecords.filter(r => r.status === st).length;
+      const activeCases = allRecords
+        .filter(r => ['Inicio', 'Parcial', 'En seguimiento'].includes(r.status))
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+        .slice(0, 8);
+
+      mainContainer.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-2xl font-bold text-slate-900">Inicio / Resumen</h2>
+            <p class="text-sm text-slate-500">Estado de tus clientes, casos por estadio e historial fotográfico.</p>
+          </div>
+          <button onclick="window.openClientModal()" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium shadow-sm transition">
+            <i data-lucide="user-plus" class="w-4 h-4 text-cyan-600"></i> Nuevo Cliente
+          </button>
+        </div>
+
+        <!-- KPIs por Estadio -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div class="bg-white p-4 rounded-2xl border border-sky-100 shadow-sm">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-sky-600">Inicio</p>
+            <p class="text-2xl font-bold text-slate-900 mt-1">${countStage('Inicio')}</p>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-amber-100 shadow-sm">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-amber-600">Parcial</p>
+            <p class="text-2xl font-bold text-slate-900 mt-1">${countStage('Parcial')}</p>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-cyan-100 shadow-sm">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-cyan-600">En seguimiento</p>
+            <p class="text-2xl font-bold text-slate-900 mt-1">${countStage('En seguimiento')}</p>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-emerald-100 shadow-sm">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-600">Resuelto</p>
+            <p class="text-2xl font-bold text-slate-900 mt-1">${countStage('Resuelto')}</p>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm col-span-2 sm:col-span-1">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Pausado</p>
+            <p class="text-2xl font-bold text-slate-900 mt-1">${countStage('Pausado')}</p>
+          </div>
+        </div>
+
+        <!-- Casos activos -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+            <h3 class="font-semibold text-slate-900 flex items-center gap-2">
+              <i data-lucide="activity" class="w-4 h-4 text-cyan-600"></i> Casos activos (${activeCases.length})
+            </h3>
+            <span class="text-xs text-slate-400">Inicio · Parcial · En seguimiento</span>
+          </div>
+          <div class="divide-y divide-slate-100">
+            ${activeCases.length === 0 ? `<p class="p-8 text-sm text-slate-400 text-center">No hay casos activos en este momento.</p>` : activeCases.map(item => {
+              const isAdv = item._type === 'advisories';
+              const photos = getRecordPhotos(item);
+              const hist = item.history || [];
+              const expanded = isExpanded(item._type, item.id);
+              return `
+                <div class="p-4 hover:bg-slate-50/70 transition">
+                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${isAdv ? 'bg-cyan-100 text-cyan-800' : 'bg-emerald-100 text-emerald-800'}">${item._label}</span>
+                        <button onclick="window.navTo('client-detail', '${item.clientId}')" class="font-semibold text-sm text-slate-900 hover:text-cyan-700">${escapeHtml(getClientName(item.clientId))}</button>
+                        <span class="text-xs text-slate-400">${formatDate(item.date)}</span>
+                      </div>
+                      <p class="text-xs text-slate-600 mt-1 ${expanded ? 'whitespace-pre-line' : 'line-clamp-1'}">${isAdv ? escapeHtml([item.productLine, item.product, item.currentEquipment, item.details].filter(Boolean).join(' · ')) : escapeHtml([item.product, item.issue].filter(Boolean).join(' · '))}</p>
+                      ${renderTagChips(item.tags)}
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                      ${photos.length ? `<span class="text-xs text-slate-500 flex items-center gap-1"><i data-lucide="image" class="w-3.5 h-3.5"></i> ${photos.length}</span>` : ''}
+                      <button onclick="window.toggleCardExpand('${item._type}', '${item.id}', event)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 flex items-center gap-1 transition">
+                        <span>${expanded ? 'Ocultar' : 'Ver más'}</span>
+                        <i data-lucide="${expanded ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
+                      </button>
+                      ${renderStageSelect(item._type, item.id, item.status)}
+                      <button onclick="${isAdv ? `window.openAdvisoryModal('${item.id}')` : `window.openSupportModal('${item.id}')`}" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50" title="Editar">
+                        <i data-lucide="pencil" class="w-4 h-4"></i>
+                      </button>
+                    </div>
+                  </div>
+                  ${expanded ? `
+                    <div class="mt-3 pt-3 border-t border-slate-100 space-y-3">
+                      <div class="flex flex-wrap gap-2">
+                        ${renderExecutiveSelect(item._type, item.id, getEffectiveExecutive(item))}
+                        ${renderReferrerSelect(item._type, item.id, getEffectiveReferrer(item))}
+                      </div>
+                      ${isAdv ? `
+                        <div class="text-xs text-slate-600 space-y-1">
+                          <p><strong>Motivo de contacto:</strong> ${escapeHtml(item.currentEquipment || '—')}</p>
+                          <p><strong>Línea:</strong> ${escapeHtml(item.productLine || '—')} · <strong>Producto:</strong> ${escapeHtml(item.product || '—')}</p>
+                        </div>
+                      ` : `
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+                          <div class="bg-rose-50/60 border border-rose-100 rounded-xl p-2.5"><strong class="text-rose-700 block mb-0.5">Inconveniente</strong>${escapeHtml(item.issue)}</div>
+                          <div class="bg-emerald-50/60 border border-emerald-100 rounded-xl p-2.5"><strong class="text-emerald-700 block mb-0.5">Resolución</strong>${escapeHtml(item.resolution || 'Pendiente')}</div>
+                        </div>
+                      `}
+                      ${photos.length ? `
+                        <div>
+                          <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">Fotos adjuntas (${photos.length})</p>
+                          <div class="flex flex-wrap gap-3">
+                            ${photos.map((ph, idx) => `
+                              <div class="relative group w-24 h-24 rounded-xl overflow-hidden border border-slate-200 shadow-sm">
+                                <img src="${ph.dataUrl}" onclick="window.openLightbox(this.src)" class="w-full h-full object-cover cursor-pointer hover:opacity-90" alt="Foto adjunta" />
+                                <a href="${ph.dataUrl}" download="oftalmocrm_${item._type}_${idx + 1}.jpg" onclick="event.stopPropagation()" title="Descargar foto" class="absolute bottom-1 right-1 p-1.5 rounded-lg bg-slate-900/75 hover:bg-slate-900 text-white shadow transition">
+                                  <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                                </a>
+                              </div>
+                            `).join('')}
+                          </div>
+                        </div>
+                      ` : `<p class="text-xs text-slate-400">Sin fotos adjuntas en este caso.</p>`}
+                      ${hist.length ? `
+                        <div class="space-y-1">
+                          <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Trazabilidad / Avances</p>
+                          ${hist.map(h => `<p class="text-xs text-slate-600 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100"><span class="font-semibold text-slate-400">${escapeHtml(h.date)}:</span> ${escapeHtml(h.text)}</p>`).join('')}
+                        </div>
+                      ` : ''}
+                    </div>
+                  ` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // 2. Vista Clientes
+    function renderClients() {
+      const cities = [...new Set(state.clients.map(c => c.city).filter(Boolean))].sort();
+      const allTags = getAllTags();
+      const q = state.filters.clientSearch.toLowerCase();
+      const filtered = state.clients.filter(c => {
+        const matchCity = !state.filters.clientCity || c.city === state.filters.clientCity;
+        const matchTag = !state.filters.clientTag || (c.tags || []).includes(state.filters.clientTag);
+        const matchExec = !state.filters.clientExecutive || (c.executive || '') === state.filters.clientExecutive;
+        const matchRef = !state.filters.clientReferrer || (c.referrer || '') === state.filters.clientReferrer;
+        const matchQ = !q || [c.name, c.clinic, c.role, c.city, c.equipment, c.executive, c.referrer, ...(c.tags || [])].some(v => (v || '').toLowerCase().includes(q));
+        return matchCity && matchTag && matchExec && matchRef && matchQ;
+      });
+
+      mainContainer.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-2xl font-bold text-slate-900">Clientes / Contactos</h2>
+            <p class="text-sm text-slate-500">Directorio de profesionales, instituciones, etiquetas y equipamiento.</p>
+          </div>
+          <button onclick="window.openClientModal()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-medium shadow-sm transition">
+            <i data-lucide="user-plus" class="w-4 h-4"></i> Nuevo Cliente
+          </button>
+        </div>
+
+        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-wrap gap-3">
+          <div class="relative flex-1 min-w-[200px]">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="clientSearchInput" type="text" value="${escapeHtml(state.filters.clientSearch)}" placeholder="Buscar por nombre, clínica, equipo o etiqueta..." class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+          </div>
+          <select id="clientCityFilter" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
+            <option value="">Todas las zonas</option>
+            ${cities.map(city => `<option value="${escapeHtml(city)}" ${state.filters.clientCity === city ? 'selected' : ''}>${escapeHtml(city)}</option>`).join('')}
+          </select>
+          <select id="clientTagFilter" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
+            <option value="">Todas las etiquetas</option>
+            ${allTags.map(t => `<option value="${escapeHtml(t)}" ${state.filters.clientTag === t ? 'selected' : ''}>#${escapeHtml(t)}</option>`).join('')}
+          </select>
+          <select id="clientExecFilter" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
+            <option value="">Todos los ejecutivos</option>
+            ${state.executives.map(ex => `<option value="${escapeHtml(ex)}" ${state.filters.clientExecutive === ex ? 'selected' : ''}>${escapeHtml(ex)}</option>`).join('')}
+          </select>
+          <select id="clientRefFilter" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
+            <option value="">Todos los referidos</option>
+            ${state.referrers.map(rf => `<option value="${escapeHtml(rf)}" ${state.filters.clientReferrer === rf ? 'selected' : ''}>${escapeHtml(rf)}</option>`).join('')}
+          </select>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          ${filtered.length === 0 ? `<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-400 text-sm">No se encontraron clientes con esos filtros.</div>` : filtered.map(c => {
+            const advCount = state.advisories.filter(a => a.clientId === c.id).length;
+            const supCount = state.supports.filter(s => s.clientId === c.id).length;
+            const expanded = isExpanded('clients', c.id);
+            return `
+              <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md transition p-5 flex flex-col justify-between gap-4">
+                <div>
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <button onclick="window.navTo('client-detail', '${c.id}')" class="font-bold text-slate-900 hover:text-cyan-700 text-left text-base truncate block">${escapeHtml(c.name)}</button>
+                      <p class="text-sm text-cyan-700 font-medium truncate">${escapeHtml(c.clinic)}</p>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button onclick="window.toggleCardExpand('clients', '${c.id}', event)" class="px-2 py-1 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 flex items-center gap-1 transition" title="${expanded ? 'Ocultar detalle' : 'Ver más'}">
+                        <span>${expanded ? 'Ocultar' : 'Ver más'}</span>
+                        <i data-lucide="${expanded ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
+                      </button>
+                      <button onclick="event.stopPropagation(); window.openClientModal('${c.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50" title="Editar">
+                        <i data-lucide="pencil" class="w-4 h-4"></i>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="mt-3 space-y-1.5 text-xs text-slate-600">
+                    ${c.role ? `<p class="flex items-center gap-2"><i data-lucide="stethoscope" class="w-3.5 h-3.5 text-slate-400"></i> ${escapeHtml(c.role)}</p>` : ''}
+                    ${c.city ? `<p class="flex items-center gap-2"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400"></i> ${escapeHtml(c.city)}</p>` : ''}
+                    ${c.phone ? `<p class="flex items-center gap-2"><i data-lucide="phone" class="w-3.5 h-3.5 text-slate-400"></i> ${escapeHtml(c.phone)}</p>` : ''}
+                  </div>
+                  <div class="mt-3 flex flex-wrap gap-2">
+                    ${renderExecutiveSelect('clients', c.id, c.executive || '')}
+                    ${renderReferrerSelect('clients', c.id, c.referrer || '')}
+                  </div>
+                  ${expanded ? `
+                    <div class="mt-3 pt-3 border-t border-slate-100 space-y-2 text-xs text-slate-600">
+                      ${c.email ? `<p class="flex items-center gap-2"><i data-lucide="mail" class="w-3.5 h-3.5 text-slate-400"></i> ${escapeHtml(c.email)}</p>` : ''}
+                      ${c.equipment ? `<div><p class="font-semibold text-slate-700 mb-0.5">Equipamiento actual:</p><p class="whitespace-pre-line">${escapeHtml(c.equipment)}</p></div>` : ''}
+                      ${c.notes ? `<div><p class="font-semibold text-slate-700 mb-0.5">Notas:</p><p class="whitespace-pre-line">${escapeHtml(c.notes)}</p></div>` : ''}
+                      ${renderTagChips(c.tags)}
+                    </div>
+                  ` : renderTagChips(c.tags)}
+                </div>
+                <div class="flex items-center justify-between pt-3 border-t border-slate-100">
+                  <div class="flex items-center gap-2 text-xs">
+                    <span class="px-2 py-0.5 rounded-md bg-cyan-50 text-cyan-700 font-medium">${advCount} ases.</span>
+                    <span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-medium">${supCount} sop.</span>
+                  </div>
+                  <button onclick="window.navTo('client-detail', '${c.id}')" class="text-xs font-semibold text-slate-700 hover:text-cyan-700 flex items-center gap-1">
+                    Ver historial <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      document.getElementById('clientSearchInput').addEventListener('input', (e) => {
+        state.filters.clientSearch = e.target.value;
+        renderClients();
+        const el = document.getElementById('clientSearchInput'); el.focus(); el.setSelectionRange(el.value.length, el.value.length);
+      });
+      document.getElementById('clientCityFilter').addEventListener('change', (e) => { state.filters.clientCity = e.target.value; renderClients(); });
+      document.getElementById('clientTagFilter').addEventListener('change', (e) => { state.filters.clientTag = e.target.value; renderClients(); });
+      document.getElementById('clientExecFilter').addEventListener('change', (e) => { state.filters.clientExecutive = e.target.value; renderClients(); });
+      document.getElementById('clientRefFilter').addEventListener('change', (e) => { state.filters.clientReferrer = e.target.value; renderClients(); });
+    }
+
+    // 3. Vista Detalle de Cliente + Historial Cronológico
+    function renderClientDetail() {
+      const c = state.clients.find(x => x.id === state.selectedClientId);
+      if (!c) { navigate('clients'); return; }
+
+      const advs = state.advisories.filter(a => a.clientId === c.id).map(a => ({ ...a, _col: 'advisories' }));
+      const sups = state.supports.filter(s => s.clientId === c.id).map(s => ({ ...s, _col: 'supports' }));
+      const timeline = [...advs, ...sups].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+      mainContainer.innerHTML = `
+        <button onclick="window.navTo('clients')" class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-800 transition">
+          <i data-lucide="arrow-left" class="w-4 h-4"></i> Volver a Clientes
+        </button>
+
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
+          <div class="flex flex-col md:flex-row md:items-start justify-between gap-4">
+            <div>
+              <h2 class="text-2xl font-bold text-slate-900">${escapeHtml(c.name)}</h2>
+              <p class="text-base font-medium text-cyan-700">${escapeHtml(c.clinic)}</p>
+              <div class="flex flex-wrap gap-x-5 gap-y-2 mt-3 text-sm text-slate-600">
+                ${c.role ? `<span class="flex items-center gap-1.5"><i data-lucide="stethoscope" class="w-4 h-4 text-slate-400"></i> ${escapeHtml(c.role)}</span>` : ''}
+                ${c.city ? `<span class="flex items-center gap-1.5"><i data-lucide="map-pin" class="w-4 h-4 text-slate-400"></i> ${escapeHtml(c.city)}</span>` : ''}
+                ${c.phone ? `<span class="flex items-center gap-1.5"><i data-lucide="phone" class="w-4 h-4 text-slate-400"></i> ${escapeHtml(c.phone)}</span>` : ''}
+                ${c.email ? `<span class="flex items-center gap-1.5"><i data-lucide="mail" class="w-4 h-4 text-slate-400"></i> ${escapeHtml(c.email)}</span>` : ''}
+              </div>
+              ${renderTagChips(c.tags)}
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="window.openClientModal('${c.id}')" class="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-sm font-medium text-slate-700 flex items-center gap-1.5">
+                <i data-lucide="pencil" class="w-4 h-4"></i> Editar
+              </button>
+              <button onclick="window.openAdvisoryModal(null, '${c.id}')" class="px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-medium flex items-center gap-1.5">
+                <i data-lucide="plus" class="w-4 h-4"></i> Asesoramiento
+              </button>
+              <button onclick="window.openSupportModal(null, '${c.id}')" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium flex items-center gap-1.5">
+                <i data-lucide="wrench" class="w-4 h-4"></i> Soporte
+              </button>
+            </div>
+          </div>
+          ${c.equipment ? `
+            <div class="mt-4 pt-4 border-t border-slate-100">
+              <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Equipamiento actual</p>
+              <p class="text-sm text-slate-800">${escapeHtml(c.equipment)}</p>
+            </div>
+          ` : ''}
+          ${c.notes ? `
+            <div class="mt-3">
+              <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Notas</p>
+              <p class="text-sm text-slate-600">${escapeHtml(c.notes)}</p>
+            </div>
+          ` : ''}
+        </div>
+
+        <div class="space-y-4">
+          <h3 class="text-lg font-bold text-slate-900">Historial cronológico (${timeline.length})</h3>
+          ${timeline.length === 0 ? `<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-400">Todavía no hay registros para este cliente.</div>` : `
+            <div class="space-y-4">
+              ${timeline.map(item => {
+                const isAdv = item._col === 'advisories';
+                const photos = getRecordPhotos(item);
+                const hist = item.history || [];
+                return `
+                  <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${isAdv ? 'bg-cyan-100 text-cyan-800' : 'bg-emerald-100 text-emerald-800'}">
+                          ${isAdv ? 'Asesoramiento' : 'Soporte Lente IO'}
+                        </span>
+                        ${statusBadge(item.status)}
+                        <span class="text-xs text-slate-500">${formatDate(item.date)}</span>
+                      </div>
+                      <div class="flex items-center gap-2">
+                        ${renderStageSelect(item._col, item.id, item.status)}
+                        <button onclick="window.addQuickNote('${item._col}', '${item.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50" title="Agregar nota de avance">
+                          <i data-lucide="message-square-plus" class="w-4 h-4"></i>
+                        </button>
+                        <button onclick="${isAdv ? `window.openAdvisoryModal('${item.id}')` : `window.openSupportModal('${item.id}')`}" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-slate-100">
+                          <i data-lucide="pencil" class="w-4 h-4"></i>
+                        </button>
+                      </div>
+                    </div>
+                    ${isAdv ? `
+                      <p class="text-sm font-semibold text-slate-900">${escapeHtml(item.productLine)}${item.product ? ` · <span class="text-cyan-700">${escapeHtml(item.product)}</span>` : ''}</p>
+                      <p class="text-xs text-slate-500 mt-0.5"><strong>Motivo de contacto:</strong> ${escapeHtml(item.currentEquipment)}</p>
+                      <p class="text-sm text-slate-600 mt-1.5 whitespace-pre-line">${escapeHtml(item.details)}</p>
+                    ` : `
+                      <p class="text-sm font-semibold text-slate-900">${escapeHtml(item.product)}</p>
+                      <p class="text-xs font-semibold text-rose-700 mt-2">Inconveniente:</p>
+                      <p class="text-sm text-slate-600 whitespace-pre-line">${escapeHtml(item.issue)}</p>
+                      <p class="text-xs font-semibold text-emerald-700 mt-2">Intervención / Resolución:</p>
+                      <p class="text-sm text-slate-600 whitespace-pre-line">${escapeHtml(item.resolution)}</p>
+                    `}
+                    ${renderTagChips(item.tags)}
+                    ${photos.length > 0 ? `
+                      <div class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap gap-2">
+                        ${photos.map((ph, idx) => `
+                          <div class="relative w-20 h-20 rounded-xl overflow-hidden border border-slate-200">
+                            <img src="${ph.dataUrl}" onclick="window.openLightbox(this.src)" class="w-full h-full object-cover cursor-pointer hover:opacity-90 transition" alt="Foto adjunta" />
+                            <a href="${ph.dataUrl}" download="oftalmocrm_foto_${idx + 1}.jpg" onclick="event.stopPropagation()" title="Descargar foto" class="absolute bottom-1 right-1 p-1 rounded-md bg-slate-900/75 hover:bg-slate-900 text-white shadow transition">
+                              <i data-lucide="download" class="w-3 h-3"></i>
+                            </a>
+                          </div>
+                        `).join('')}
+                      </div>
+                    ` : ''}
+                    ${hist.length ? `
+                      <div class="mt-3 pt-3 border-t border-slate-100 space-y-1">
+                        <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Trazabilidad / Avances</p>
+                        ${hist.map(h => `<p class="text-xs text-slate-600"><span class="text-slate-400 font-medium">${escapeHtml(h.date)}:</span> ${escapeHtml(h.text)}</p>`).join('')}
+                      </div>
+                    ` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    // 4. Vista Asesoramientos
+    function renderAdvisories() {
+      const allTags = getAllTags();
+      const q = state.filters.advisorySearch.toLowerCase();
+      const filtered = state.advisories.filter(a => {
+        const cName = getClientName(a.clientId).toLowerCase();
+        const cClinic = getClientClinic(a.clientId).toLowerCase();
+        const effExec = getEffectiveExecutive(a);
+        const effRef = getEffectiveReferrer(a);
+        const matchLine = !state.filters.advisoryLine || a.productLine === state.filters.advisoryLine;
+        const matchStatus = !state.filters.advisoryStatus || a.status === state.filters.advisoryStatus;
+        const matchTag = !state.filters.advisoryTag || (a.tags || []).includes(state.filters.advisoryTag);
+        const matchExec = !state.filters.advisoryExecutive || effExec === state.filters.advisoryExecutive;
+        const matchRef = !state.filters.advisoryReferrer || effRef === state.filters.advisoryReferrer;
+        const matchQ = !q || cName.includes(q) || cClinic.includes(q) || effExec.toLowerCase().includes(q) || effRef.toLowerCase().includes(q) || (a.currentEquipment || '').toLowerCase().includes(q) || (a.details || '').toLowerCase().includes(q) || (a.tags || []).some(t => t.toLowerCase().includes(q));
+        return matchLine && matchStatus && matchTag && matchExec && matchRef && matchQ;
+      });
+
+      mainContainer.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-2xl font-bold text-slate-900">Asesoramientos Comerciales</h2>
+            <p class="text-sm text-slate-500">Complementos de Custom Surgical, Oculus Surgical y otras líneas.</p>
+          </div>
+          <button onclick="window.openAdvisoryModal()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-medium shadow-sm transition">
+            <i data-lucide="plus" class="w-4 h-4"></i> Nuevo Asesoramiento
+          </button>
+        </div>
+
+        ${renderStageSummaryBar(state.advisories, state.filters.advisoryStatus, 'window.setAdvStageFilter')}
+
+        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-wrap gap-3">
+          <div class="relative flex-1 min-w-[200px]">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="advSearch" type="text" value="${escapeHtml(state.filters.advisorySearch)}" placeholder="Buscar cliente, equipo, detalle o etiqueta..." class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+          </div>
+          <select id="advLine" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
+            <option value="">Todas las líneas</option>
+            ${PRODUCT_LINES.map(l => `<option value="${escapeHtml(l)}" ${state.filters.advisoryLine === l ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}
+          </select>
+          <select id="advTag" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
+            <option value="">Todas las etiquetas</option>
+            ${allTags.map(t => `<option value="${escapeHtml(t)}" ${state.filters.advisoryTag === t ? 'selected' : ''}>#${escapeHtml(t)}</option>`).join('')}
+          </select>
+          <select id="advExec" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
+            <option value="">Todos los ejecutivos</option>
+            ${state.executives.map(ex => `<option value="${escapeHtml(ex)}" ${state.filters.advisoryExecutive === ex ? 'selected' : ''}>${escapeHtml(ex)}</option>`).join('')}
+          </select>
+          <select id="advRef" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
+            <option value="">Todos los referidos</option>
+            ${state.referrers.map(rf => `<option value="${escapeHtml(rf)}" ${state.filters.advisoryReferrer === rf ? 'selected' : ''}>${escapeHtml(rf)}</option>`).join('')}
+          </select>
+        </div>
+
+        <div class="space-y-4">
+          ${filtered.length === 0 ? `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">No hay asesoramientos para mostrar.</div>` : filtered.map(a => {
+            const photos = getRecordPhotos(a);
+            const hist = a.history || [];
+            const expanded = isExpanded('advisories', a.id);
+            return `
+              <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 transition hover:shadow-md">
+                <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <button onclick="window.navTo('client-detail', '${a.clientId}')" class="font-bold text-slate-900 hover:text-cyan-700">${escapeHtml(getClientName(a.clientId))}</button>
+                      <span class="text-xs text-slate-400">· ${escapeHtml(getClientClinic(a.clientId))}</span>
+                    </div>
+                    <div class="mt-2 flex items-center gap-2 flex-wrap">
+                      <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-cyan-50 text-cyan-800 border border-cyan-100">${escapeHtml(a.productLine)}</span>
+                      ${statusBadge(a.status)}
+                      <span class="text-xs text-slate-500">Fecha: ${formatDate(a.date)}</span>
+                      ${a.nextFollowUp ? `<span class="text-xs text-emerald-700 font-medium">Seg.: ${formatDate(a.nextFollowUp)}</span>` : ''}
+                      ${photos.length ? `<span class="text-xs text-slate-500 inline-flex items-center gap-1"><i data-lucide="image" class="w-3.5 h-3.5"></i> ${photos.length}</span>` : ''}
+                    </div>
+                    <div class="mt-2.5 flex flex-wrap gap-2">
+                      ${renderExecutiveSelect('advisories', a.id, getEffectiveExecutive(a))}
+                      ${renderReferrerSelect('advisories', a.id, getEffectiveReferrer(a))}
+                    </div>
+                    <p class="text-xs text-slate-500 mt-2"><strong>Motivo de contacto:</strong> ${escapeHtml(a.currentEquipment)}${a.product ? ` · <strong>Producto:</strong> ${escapeHtml(a.product)}` : ''}</p>
+                    <p class="text-sm text-slate-700 mt-1 ${expanded ? 'whitespace-pre-line' : 'line-clamp-2'}">${escapeHtml(a.details)}</p>
+                    ${renderTagChips(a.tags)}
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                    <button onclick="window.toggleCardExpand('advisories', '${a.id}', event)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 flex items-center gap-1 transition">
+                      <span>${expanded ? 'Ocultar' : 'Ver más'}</span>
+                      <i data-lucide="${expanded ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
+                    </button>
+                    ${renderStageSelect('advisories', a.id, a.status)}
+                    <button onclick="event.stopPropagation(); window.addQuickNote('advisories', '${a.id}')" class="p-2 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50" title="Agregar avance"><i data-lucide="message-square-plus" class="w-4 h-4"></i></button>
+                    <button onclick="event.stopPropagation(); window.openAdvisoryModal('${a.id}')" class="p-2 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50" title="Editar"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                    <button onclick="event.stopPropagation(); window.confirmDelete('advisories', '${a.id}')" class="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Eliminar"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                  </div>
+                </div>
+                ${expanded ? `
+                  <div class="mt-4 pt-4 border-t border-slate-100 space-y-4">
+                    ${photos.length ? `
+                      <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Galería de fotos (${photos.length})</p>
+                        <div class="flex flex-wrap gap-3">
+                          ${photos.map((ph, idx) => `
+                            <div class="relative w-28 h-28 rounded-xl overflow-hidden border border-slate-200 shadow-sm">
+                              <img src="${ph.dataUrl}" onclick="window.openLightbox(this.src)" class="w-full h-full object-cover cursor-pointer hover:opacity-90" alt="Foto asesoramiento" />
+                              <a href="${ph.dataUrl}" download="oftalmocrm_asesoramiento_${idx + 1}.jpg" onclick="event.stopPropagation()" title="Descargar foto" class="absolute bottom-1.5 right-1.5 p-1.5 rounded-lg bg-slate-900/75 hover:bg-slate-900 text-white shadow transition">
+                                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                              </a>
+                            </div>
+                          `).join('')}
+                        </div>
+                      </div>
+                    ` : `<p class="text-xs text-slate-400">Sin fotos adjuntas en este registro.</p>`}
+                    <div>
+                      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Historial de cambios / avances (${hist.length})</p>
+                      ${hist.length ? `<div class="space-y-1.5">${hist.map(h => `<p class="text-xs text-slate-600 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100"><span class="font-semibold text-slate-400">${escapeHtml(h.date)}:</span> ${escapeHtml(h.text)}</p>`).join('')}</div>` : `<p class="text-xs text-slate-400">Sin cambios registrados aún.</p>`}
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      document.getElementById('advSearch').addEventListener('input', (e) => {
+        state.filters.advisorySearch = e.target.value;
+        renderAdvisories();
+        const el = document.getElementById('advSearch'); el.focus(); el.setSelectionRange(el.value.length, el.value.length);
+      });
+      document.getElementById('advLine').addEventListener('change', (e) => { state.filters.advisoryLine = e.target.value; renderAdvisories(); });
+      document.getElementById('advTag').addEventListener('change', (e) => { state.filters.advisoryTag = e.target.value; renderAdvisories(); });
+      document.getElementById('advExec').addEventListener('change', (e) => { state.filters.advisoryExecutive = e.target.value; renderAdvisories(); });
+      document.getElementById('advRef').addEventListener('change', (e) => { state.filters.advisoryReferrer = e.target.value; renderAdvisories(); });
+    }
+
+    window.setAdvStageFilter = (st) => { state.filters.advisoryStatus = st; renderAdvisories(); };
+
+    // 5. Vista Soporte / Lentes Intraoculares
+    function renderSupports() {
+      const allTags = getAllTags();
+      const q = state.filters.supportSearch.toLowerCase();
+      const filtered = state.supports.filter(s => {
+        const cName = getClientName(s.clientId).toLowerCase();
+        const effExec = getEffectiveExecutive(s);
+        const effRef = getEffectiveReferrer(s);
+        const matchStatus = !state.filters.supportStatus || s.status === state.filters.supportStatus;
+        const matchTag = !state.filters.supportTag || (s.tags || []).includes(state.filters.supportTag);
+        const matchExec = !state.filters.supportExecutive || effExec === state.filters.supportExecutive;
+        const matchRef = !state.filters.supportReferrer || effRef === state.filters.supportReferrer;
+        const matchQ = !q || cName.includes(q) || effExec.toLowerCase().includes(q) || effRef.toLowerCase().includes(q) || (s.product || '').toLowerCase().includes(q) || (s.issue || '').toLowerCase().includes(q) || (s.resolution || '').toLowerCase().includes(q) || (s.tags || []).some(t => t.toLowerCase().includes(q));
+        return matchStatus && matchTag && matchExec && matchRef && matchQ;
+      });
+
+      mainContainer.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-2xl font-bold text-slate-900">Soporte / Lentes Intraoculares</h2>
+            <p class="text-sm text-slate-500">Registro de incidencias, intervenciones técnicas y resoluciones.</p>
+          </div>
+          <button onclick="window.openSupportModal()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-sm transition">
+            <i data-lucide="plus" class="w-4 h-4"></i> Nuevo Caso de Soporte
+          </button>
+        </div>
+
+        ${renderStageSummaryBar(state.supports, state.filters.supportStatus, 'window.setSupStageFilter')}
+
+        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-wrap gap-3">
+          <div class="relative flex-1 min-w-[200px]">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="supSearch" type="text" value="${escapeHtml(state.filters.supportSearch)}" placeholder="Buscar cliente, lente, descripción o etiqueta..." class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <select id="supTag" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <option value="">Todas las etiquetas</option>
+            ${allTags.map(t => `<option value="${escapeHtml(t)}" ${state.filters.supportTag === t ? 'selected' : ''}>#${escapeHtml(t)}</option>`).join('')}
+          </select>
+          <select id="supExec" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <option value="">Todos los ejecutivos</option>
+            ${state.executives.map(ex => `<option value="${escapeHtml(ex)}" ${state.filters.supportExecutive === ex ? 'selected' : ''}>${escapeHtml(ex)}</option>`).join('')}
+          </select>
+          <select id="supRef" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <option value="">Todos los referidos</option>
+            ${state.referrers.map(rf => `<option value="${escapeHtml(rf)}" ${state.filters.supportReferrer === rf ? 'selected' : ''}>${escapeHtml(rf)}</option>`).join('')}
+          </select>
+        </div>
+
+        <div class="space-y-4">
+          ${filtered.length === 0 ? `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">No hay casos de soporte para mostrar.</div>` : filtered.map(s => {
+            const photos = getRecordPhotos(s);
+            const hist = s.history || [];
+            const expanded = isExpanded('supports', s.id);
+            return `
+              <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 transition hover:shadow-md">
+                <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <button onclick="window.navTo('client-detail', '${s.clientId}')" class="font-bold text-slate-900 hover:text-cyan-700">${escapeHtml(getClientName(s.clientId))}</button>
+                      <span class="text-xs text-slate-400">· ${escapeHtml(getClientClinic(s.clientId))}</span>
+                    </div>
+                    <div class="mt-2 flex items-center gap-2 flex-wrap">
+                      ${statusBadge(s.status)}
+                      <span class="text-xs text-slate-500">Fecha: ${formatDate(s.date)}</span>
+                      <span class="text-xs font-medium text-slate-700">Producto: ${escapeHtml(s.product)}</span>
+                      ${photos.length ? `<span class="text-xs text-slate-500 inline-flex items-center gap-1"><i data-lucide="image" class="w-3.5 h-3.5"></i> ${photos.length}</span>` : ''}
+                    </div>
+                    <div class="mt-2.5 flex flex-wrap gap-2">
+                      ${renderExecutiveSelect('supports', s.id, getEffectiveExecutive(s))}
+                      ${renderReferrerSelect('supports', s.id, getEffectiveReferrer(s))}
+                    </div>
+                    <div class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div class="bg-rose-50/60 border border-rose-100 rounded-xl p-3">
+                        <p class="text-xs font-semibold text-rose-700 mb-1">Inconveniente</p>
+                        <p class="text-sm text-slate-700 ${expanded ? 'whitespace-pre-line' : 'line-clamp-2'}">${escapeHtml(s.issue)}</p>
+                      </div>
+                      <div class="bg-emerald-50/60 border border-emerald-100 rounded-xl p-3">
+                        <p class="text-xs font-semibold text-emerald-700 mb-1">Intervención y resolución</p>
+                        <p class="text-sm text-slate-700 ${expanded ? 'whitespace-pre-line' : 'line-clamp-2'}">${escapeHtml(s.resolution || 'Pendiente de resolución')}</p>
+                      </div>
+                    </div>
+                    ${renderTagChips(s.tags)}
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                    <button onclick="window.toggleCardExpand('supports', '${s.id}', event)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 flex items-center gap-1 transition">
+                      <span>${expanded ? 'Ocultar' : 'Ver más'}</span>
+                      <i data-lucide="${expanded ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
+                    </button>
+                    ${renderStageSelect('supports', s.id, s.status)}
+                    <button onclick="event.stopPropagation(); window.addQuickNote('supports', '${s.id}')" class="p-2 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50" title="Agregar avance"><i data-lucide="message-square-plus" class="w-4 h-4"></i></button>
+                    <button onclick="event.stopPropagation(); window.openSupportModal('${s.id}')" class="p-2 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50" title="Editar"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                    <button onclick="event.stopPropagation(); window.confirmDelete('supports', '${s.id}')" class="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Eliminar"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                  </div>
+                </div>
+                ${expanded ? `
+                  <div class="mt-4 pt-4 border-t border-slate-100 space-y-4">
+                    ${photos.length ? `
+                      <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Galería de fotos (${photos.length})</p>
+                        <div class="flex flex-wrap gap-3">
+                          ${photos.map((ph, idx) => `
+                            <div class="relative w-28 h-28 rounded-xl overflow-hidden border border-slate-200 shadow-sm">
+                              <img src="${ph.dataUrl}" onclick="window.openLightbox(this.src)" class="w-full h-full object-cover cursor-pointer hover:opacity-90" alt="Foto soporte" />
+                              <a href="${ph.dataUrl}" download="oftalmocrm_soporte_${idx + 1}.jpg" onclick="event.stopPropagation()" title="Descargar foto" class="absolute bottom-1.5 right-1.5 p-1.5 rounded-lg bg-slate-900/75 hover:bg-slate-900 text-white shadow transition">
+                                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                              </a>
+                            </div>
+                          `).join('')}
+                        </div>
+                      </div>
+                    ` : `<p class="text-xs text-slate-400">Sin fotos adjuntas en este caso.</p>`}
+                    <div>
+                      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Historial de cambios / avances (${hist.length})</p>
+                      ${hist.length ? `<div class="space-y-1.5">${hist.map(h => `<p class="text-xs text-slate-600 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100"><span class="font-semibold text-slate-400">${escapeHtml(h.date)}:</span> ${escapeHtml(h.text)}</p>`).join('')}</div>` : `<p class="text-xs text-slate-400">Sin cambios registrados aún.</p>`}
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      document.getElementById('supSearch').addEventListener('input', (e) => {
+        state.filters.supportSearch = e.target.value;
+        renderSupports();
+        const el = document.getElementById('supSearch'); el.focus(); el.setSelectionRange(el.value.length, el.value.length);
+      });
+      document.getElementById('supTag').addEventListener('change', (e) => { state.filters.supportTag = e.target.value; renderSupports(); });
+      document.getElementById('supExec').addEventListener('change', (e) => { state.filters.supportExecutive = e.target.value; renderSupports(); });
+      document.getElementById('supRef').addEventListener('change', (e) => { state.filters.supportReferrer = e.target.value; renderSupports(); });
+    }
+
+    window.setSupStageFilter = (st) => { state.filters.supportStatus = st; renderSupports(); };
+    window.navTo = navigate;
+
+    // ---------------- Widgets reutilizables: Etiquetas y Fotos ----------------
+    function renderTagSelectorHtml() {
+      return `
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1.5">Etiquetas (independientes de la marca)</label>
+          <div id="selectedTagsContainer" class="flex flex-wrap gap-1.5 mb-2"></div>
+          <div class="flex gap-2 mb-2">
+            <input id="customTagInput" type="text" placeholder="Crear etiqueta personalizada..." class="flex-1 px-3 py-1.5 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-cyan-500 outline-none" />
+            <button type="button" id="addCustomTagBtn" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium">+ Agregar</button>
+          </div>
+          <div id="suggestedTagsContainer" class="flex flex-wrap gap-1"></div>
+        </div>
+      `;
+    }
+
+    function setupTagSelector(root, initialTags = []) {
+      let tags = [...initialTags];
+      const selectedBox = root.querySelector('#selectedTagsContainer');
+      const suggestedBox = root.querySelector('#suggestedTagsContainer');
+      const input = root.querySelector('#customTagInput');
+      const addBtn = root.querySelector('#addCustomTagBtn');
+
+      function draw() {
+        selectedBox.innerHTML = tags.length === 0
+          ? `<span class="text-xs text-slate-400">Sin etiquetas asignadas.</span>`
+          : tags.map((t, idx) => `
+            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-100 text-cyan-800 text-xs font-medium">
+              #${escapeHtml(t)}
+              <button type="button" data-idx="${idx}" class="rm-tag text-cyan-700 hover:text-rose-600 font-bold ml-0.5">×</button>
+            </span>
+          `).join('');
+        selectedBox.querySelectorAll('.rm-tag').forEach(btn => {
+          btn.addEventListener('click', () => { tags.splice(Number(btn.dataset.idx), 1); draw(); });
+        });
+
+        suggestedBox.innerHTML = SUGGESTED_TAGS.filter(t => !tags.includes(t)).map(t => `
+          <button type="button" data-tag="${escapeHtml(t)}" class="sug-tag px-2 py-0.5 rounded-md bg-slate-100 hover:bg-cyan-50 hover:text-cyan-700 text-slate-600 text-[11px] font-medium transition">+ ${escapeHtml(t)}</button>
+        `).join('');
+        suggestedBox.querySelectorAll('.sug-tag').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const val = btn.dataset.tag;
+            if (!tags.includes(val)) { tags.push(val); draw(); }
+          });
+        });
+      }
+
+      function addCustom() {
+        const val = input.value.trim();
+        if (val && !tags.includes(val)) {
+          tags.push(val);
+          input.value = '';
+          draw();
+        }
+      }
+      addBtn.addEventListener('click', addCustom);
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } });
+
+      draw();
+      return () => tags;
+    }
+
+    function setupPhotoUploader(root, existingPhotoObjs = []) {
+      let existing = [...existingPhotoObjs];
+      let removedIds = [];
+      let newDataUrls = [];
+
+      const input = root.querySelector('#photoInput');
+      const preview = root.querySelector('#photoPreview');
+
+      function draw() {
+        const existingHtml = existing.map((ph, idx) => `
+          <div class="relative w-20 h-20">
+            <img src="${ph.dataUrl}" onclick="window.openLightbox(this.src)" class="w-20 h-20 object-cover rounded-xl border border-slate-200 cursor-pointer" />
+            <button type="button" data-type="existing" data-idx="${idx}" class="rm-photo absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white text-xs flex items-center justify-center shadow hover:bg-rose-700">×</button>
+          </div>
+        `).join('');
+
+        const newHtml = newDataUrls.map((src, idx) => `
+          <div class="relative w-20 h-20">
+            <img src="${src}" onclick="window.openLightbox(this.src)" class="w-20 h-20 object-cover rounded-xl border-2 border-cyan-400 cursor-pointer" />
+            <button type="button" data-type="new" data-idx="${idx}" class="rm-photo absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white text-xs flex items-center justify-center shadow hover:bg-rose-700">×</button>
+          </div>
+        `).join('');
+
+        preview.innerHTML = existingHtml + newHtml;
+        preview.querySelectorAll('.rm-photo').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.idx);
+            if (btn.dataset.type === 'existing') {
+              const [removed] = existing.splice(idx, 1);
+              if (removed && !removed.legacy) removedIds.push(removed.id);
+            } else {
+              newDataUrls.splice(idx, 1);
+            }
+            draw();
+          });
+        });
+      }
+      draw();
+
+      input.addEventListener('change', async (e) => {
+        const files = Array.from(e.target.files || []);
+        for (const f of files) {
+          try {
+            const compressed = await compressImage(f, 900, 0.72);
+            newDataUrls.push(compressed);
+          } catch (err) {
+            showToast('No se pudo procesar una imagen', 'error');
+          }
+        }
+        input.value = '';
+        draw();
+      });
+
+      return () => ({ newDataUrls, removedIds });
+    }
+
+    // ---------------- Modales CRUD ----------------
+    window.openClientModal = function(id = null) {
+      const c = id ? state.clients.find(x => x.id === id) : {};
+      openModal(id ? 'Editar Cliente' : 'Nuevo Cliente / Contacto', `
+        <form id="clientForm" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Ejecutivo de cuentas asignado</label>
+              <select name="executive" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                <option value="">Sin asignar</option>
+                ${[...new Set([...state.executives, ...(c.executive ? [c.executive] : [])])].map(ex => `<option value="${escapeHtml(ex)}" ${c.executive === ex ? 'selected' : ''}>${escapeHtml(ex)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Acercado por / Referido</label>
+              <select name="referrer" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                <option value="">Directo / Sin referido</option>
+                ${[...new Set([...state.referrers, ...(c.referrer ? [c.referrer] : [])])].map(rf => `<option value="${escapeHtml(rf)}" ${c.referrer === rf ? 'selected' : ''}>${escapeHtml(rf)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Equipamiento actual (microscopio, lámpara, marca/modelo)</label>
+            <textarea name="equipment" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none">${escapeHtml(c.equipment || '')}</textarea>
+          </div>
+          ${renderTagSelectorHtml()}
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Notas generales</label>
+            <textarea name="notes" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none">${escapeHtml(c.notes || '')}</textarea>
+          </div>
+          <div class="flex justify-between items-center pt-3 border-t border-slate-100">
+            ${id ? `<button type="button" id="delClientBtn" class="px-3 py-2 rounded-xl text-rose-600 hover:bg-rose-50 text-sm font-medium">Eliminar</button>` : '<div></div>'}
+            <div class="flex gap-2">
+              <button type="button" onclick="document.getElementById('modalCloseBtn').click()" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50">Cancelar</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-medium">Guardar</button>
+            </div>
+          </div>
+        </form>
+      `, (root) => {
+        const getTags = setupTagSelector(root, c.tags || []);
+        if (id) {
+          root.querySelector('#delClientBtn').addEventListener('click', () => {
+            closeModal();
+            window.confirmDelete('clients', id, () => navigate('clients'));
+          });
+        }
+        root.querySelector('#clientForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          await saveRecord('clients', {
+            name: fd.get('name').trim(),
+            clinic: fd.get('clinic').trim(),
+            role: fd.get('role').trim(),
+            city: fd.get('city').trim(),
+            phone: fd.get('phone').trim(),
+            email: fd.get('email').trim(),
+            executive: fd.get('executive') || '',
+            referrer: fd.get('referrer') || '',
+            equipment: fd.get('equipment').trim(),
+            tags: getTags(),
+            notes: fd.get('notes').trim(),
+            updatedAt: new Date().toISOString()
+          }, id);
+          closeModal();
+        });
+      });
+    };
+
+    window.openAdvisoryModal = function(id = null, presetClientId = null) {
+      if (state.clients.length === 0) {
+        showToast('Primero creá un cliente para vincular el asesoramiento', 'info');
+        window.openClientModal();
+        return;
+      }
+      const a = id ? state.advisories.find(x => x.id === id) : { clientId: presetClientId || state.clients[0].id, productLine: 'Custom Surgical', status: 'Inicio', date: todayISO(), tags: [], history: [] };
+      const existingPhotos = id ? getRecordPhotos(a) : [];
+      openModal(id ? 'Editar Asesoramiento' : 'Nuevo Asesoramiento', `
+        <form id="advForm" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Cliente *</label>
+            <select name="clientId" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
+              ${state.clients.map(c => `<option value="${c.id}" ${a.clientId === c.id ? 'selected' : ''}>${escapeHtml(c.name)} (${escapeHtml(c.clinic)})</option>`).join('')}
+            </select>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Motivo de contacto *</label>
+              <input name="currentEquipment" required value="${escapeHtml(a.currentEquipment || '')}" placeholder="Ej. Soporte, capacitación, complemento de equipo..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Línea</label>
+              <select name="productLine" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                ${PRODUCT_LINES.map(l => `<option value="${escapeHtml(l)}" ${a.productLine === l ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Producto</label>
+              <input name="product" value="${escapeHtml(a.product || '')}" placeholder="Ej. Adaptador MicroREC, Sistema BIOM, Lente IO..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Ejecutivo de cuentas asignado</label>
+              <select name="executive" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                <option value="">Sin asignar</option>
+                ${[...new Set([...state.executives, ...(getEffectiveExecutive(a) ? [getEffectiveExecutive(a)] : [])])].map(ex => `<option value="${escapeHtml(ex)}" ${getEffectiveExecutive(a) === ex ? 'selected' : ''}>${escapeHtml(ex)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Acercado por / Referido</label>
+              <select name="referrer" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
+                <option value="">Directo / Sin referido</option>
+                ${[...new Set([...state.referrers, ...(getEffectiveReferrer(a) ? [getEffectiveReferrer(a)] : [])])].map(rf => `<option value="${escapeHtml(rf)}" ${getEffectiveReferrer(a) === rf ? 'selected' : ''}>${escapeHtml(rf)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Fecha</label>
+              <input name="date" type="date" value="${escapeHtml(a.date || todayISO())}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Próximo seguimiento</label>
+              <input name="nextFollowUp" type="date" value="${escapeHtml(a.nextFollowUp || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Estadio actual</label>
+            <select name="status" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-cyan-500 outline-none">
+              ${STAGES.map(st => `<option value="${st}" ${a.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+            </select>
+          </div>
+          ${renderTagSelectorHtml()}
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Detalles enviados / notas</label>
+            <textarea name="details" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-cyan-500 outline-none">${escapeHtml(a.details || '')}</textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Fotos adjuntas (se conservan permanentemente)</label>
+            <input id="photoInput" type="file" accept="image/*" capture="environment" multiple class="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-cyan-50 file:text-cyan-700 hover:file:bg-cyan-100" />
+            <div id="photoPreview" class="flex flex-wrap gap-2 mt-3"></div>
+          </div>
+          <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button type="button" onclick="document.getElementById('modalCloseBtn').click()" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50">Cancelar</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-medium">Guardar</button>
+          </div>
+        </form>
+      `, (root) => {
+        const getTags = setupTagSelector(root, a.tags || []);
+        const getPhotoChanges = setupPhotoUploader(root, existingPhotos);
+        root.querySelector('#advForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const newStatus = fd.get('status');
+          const history = Array.isArray(a.history) ? [...a.history] : [];
+          if (!id) history.push({ date: nowLabel(), text: `Creado en estadio: ${newStatus}` });
+          else if (a.status !== newStatus) history.push({ date: nowLabel(), text: `Estadio cambiado a: ${newStatus}` });
+
+          const recordId = await saveRecord('advisories', {
+            clientId: fd.get('clientId'),
+            currentEquipment: fd.get('currentEquipment').trim(),
+            productLine: fd.get('productLine'),
+            product: fd.get('product').trim(),
+            executive: fd.get('executive') || '',
+            referrer: fd.get('referrer') || '',
+            date: fd.get('date'),
+            nextFollowUp: fd.get('nextFollowUp'),
+            status: newStatus,
+            tags: getTags(),
+            details: fd.get('details').trim(),
+            history
+          }, id);
+
+          const { newDataUrls, removedIds } = getPhotoChanges();
+          for (const rid of removedIds) await deletePhoto(rid);
+          for (const url of newDataUrls) await savePhoto(recordId, 'advisory', url);
+          closeModal();
+          render();
+        });
+      });
+    };
+
+    window.openSupportModal = function(id = null, presetClientId = null) {
+      if (state.clients.length === 0) {
+        showToast('Primero creá un cliente para vincular el soporte', 'info');
+        window.openClientModal();
+        return;
+      }
+      const s = id ? state.supports.find(x => x.id === id) : { clientId: presetClientId || state.clients[0].id, status: 'Inicio', date: todayISO(), tags: [], history: [] };
+      const existingPhotos = id ? getRecordPhotos(s) : [];
+      openModal(id ? 'Editar Caso de Soporte' : 'Nuevo Caso de Soporte (Lente IO)', `
+        <form id="supForm" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Cliente *</label>
+            <select name="clientId" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
+              ${state.clients.map(c => `<option value="${c.id}" ${s.clientId === c.id ? 'selected' : ''}>${escapeHtml(c.name)} (${escapeHtml(c.clinic)})</option>`).join('')}
+            </select>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Producto / Lente intraocular *</label>
+              <input name="product" required value="${escapeHtml(s.product || '')}" placeholder="Ej. Lente IO Tórica / Lote" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Fecha</label>
+              <input name="date" type="date" value="${escapeHtml(s.date || todayISO())}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Ejecutivo de cuentas asignado</label>
+              <select name="executive" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
+                <option value="">Sin asignar</option>
+                ${[...new Set([...state.executives, ...(getEffectiveExecutive(s) ? [getEffectiveExecutive(s)] : [])])].map(ex => `<option value="${escapeHtml(ex)}" ${getEffectiveExecutive(s) === ex ? 'selected' : ''}>${escapeHtml(ex)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Acercado por / Referido</label>
+              <select name="referrer" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
+                <option value="">Directo / Sin referido</option>
+                ${[...new Set([...state.referrers, ...(getEffectiveReferrer(s) ? [getEffectiveReferrer(s)] : [])])].map(rf => `<option value="${escapeHtml(rf)}" ${getEffectiveReferrer(s) === rf ? 'selected' : ''}>${escapeHtml(rf)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Estadio actual</label>
+            <select name="status" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
+              ${STAGES.map(st => `<option value="${st}" ${s.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+            </select>
+          </div>
+          ${renderTagSelectorHtml()}
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Descripción del inconveniente *</label>
+            <textarea name="issue" required rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">${escapeHtml(s.issue || '')}</textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Intervención realizada y resolución final</label>
+            <textarea name="resolution" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-emerald-500 outline-none">${escapeHtml(s.resolution || '')}</textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Fotos adjuntas (se conservan permanentemente)</label>
+            <input id="photoInput" type="file" accept="image/*" capture="environment" multiple class="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100" />
+            <div id="photoPreview" class="flex flex-wrap gap-2 mt-3"></div>
+          </div>
+          <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button type="button" onclick="document.getElementById('modalCloseBtn').click()" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50">Cancelar</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium">Guardar</button>
+          </div>
+        </form>
+      `, (root) => {
+        const getTags = setupTagSelector(root, s.tags || []);
+        const getPhotoChanges = setupPhotoUploader(root, existingPhotos);
+        root.querySelector('#supForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const newStatus = fd.get('status');
+          const history = Array.isArray(s.history) ? [...s.history] : [];
+          if (!id) history.push({ date: nowLabel(), text: `Creado en estadio: ${newStatus}` });
+          else if (s.status !== newStatus) history.push({ date: nowLabel(), text: `Estadio cambiado a: ${newStatus}` });
+
+          const recordId = await saveRecord('supports', {
+            clientId: fd.get('clientId'),
+            product: fd.get('product').trim(),
+            executive: fd.get('executive') || '',
+            referrer: fd.get('referrer') || '',
+            date: fd.get('date'),
+            status: newStatus,
+            tags: getTags(),
+            issue: fd.get('issue').trim(),
+            resolution: fd.get('resolution').trim(),
+            history
+          }, id);
+
+          const { newDataUrls, removedIds } = getPhotoChanges();
+          for (const rid of removedIds) await deletePhoto(rid);
+          for (const url of newDataUrls) await savePhoto(recordId, 'support', url);
+          closeModal();
+          render();
+        });
+      });
+    };
+
+    // Modal de confirmación sin alert/confirm nativos
+    window.confirmDelete = function(colName, id, afterFn = null) {
+      openModal('Confirmar eliminación', `
+        <p class="text-sm text-slate-600">¿Seguro que querés eliminar este registro y sus fotos asociadas? Esta acción no se puede deshacer.</p>
+        <div class="flex justify-end gap-2 mt-5">
+          <button type="button" onclick="document.getElementById('modalCloseBtn').click()" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50">Cancelar</button>
+          <button type="button" id="confirmDelAction" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium">Sí, eliminar</button>
+        </div>
+      `, (root) => {
+        root.querySelector('#confirmDelAction').addEventListener('click', async () => {
+          await deleteRecord(colName, id);
+          closeModal();
+          if (afterFn) afterFn();
+        });
+      });
+    };
+
+    // ---------------- Respaldo: Exportar / Importar JSON y CSV ----------------
+    document.getElementById('exportJsonBtn').addEventListener('click', () => {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        executives: state.executives,
+        referrers: state.referrers,
+        clients: state.clients,
+        advisories: state.advisories,
+        supports: state.supports,
+        photos: state.photos
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `oftalmocrm_respaldo_${todayISO()}.json`;
+      a.click();
+      showToast('Respaldo JSON completo descargado (incluye fotos y etiquetas)');
+    });
+
+    const importJsonInput = document.getElementById('importJsonInput');
+    document.getElementById('importJsonBtn').addEventListener('click', () => importJsonInput.click());
+    importJsonInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        if (Array.isArray(data.executives)) state.executives = [...new Set([...state.executives, ...data.executives])];
+        if (Array.isArray(data.referrers)) state.referrers = [...new Set([...state.referrers, ...data.referrers])];
+        await saveListsToStore();
+        if (Array.isArray(data.clients)) {
+          for (const c of data.clients) { const copy = { ...c }; const cid = copy.id; delete copy.id; await saveRecord('clients', copy, cid, true); }
+        }
+        if (Array.isArray(data.advisories)) {
+          for (const a of data.advisories) { const copy = { ...a }; const aid = copy.id; delete copy.id; await saveRecord('advisories', copy, aid, true); }
+        }
+        if (Array.isArray(data.supports)) {
+          for (const s of data.supports) { const copy = { ...s }; const sid = copy.id; delete copy.id; await saveRecord('supports', copy, sid, true); }
+        }
+        if (Array.isArray(data.photos)) {
+          for (const ph of data.photos) {
+            await idbPut('registro_fotos', ph);
+            if (cloudAvailable && db && currentUser) {
+              await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'registro_fotos', ph.id), ph);
+            }
+          }
+          if (!cloudAvailable) state.photos = data.photos;
+        }
+        showToast('Respaldo JSON importado correctamente');
+        render();
+      } catch (err) {
+        console.error(err);
+        showToast('El archivo JSON no es válido', 'error');
+      } finally {
+        importJsonInput.value = '';
+      }
+    });
+
+    document.getElementById('exportCsvBtn').addEventListener('click', () => {
+      const rows = [['Tipo', 'Fecha', 'Cliente', 'Clínica', 'Línea', 'Producto', 'Estadio', 'Ejecutivo', 'Referido', 'Etiquetas', 'Detalle/Inconveniente', 'Resolución/Motivo']];
+      state.advisories.forEach(x => rows.push(['Asesoramiento', x.date, getClientName(x.clientId), getClientClinic(x.clientId), x.productLine, x.product || '', x.status, getEffectiveExecutive(x), getEffectiveReferrer(x), (x.tags || []).join('; '), x.details, x.currentEquipment]));
+      state.supports.forEach(x => rows.push(['Soporte', x.date, getClientName(x.clientId), getClientClinic(x.clientId), '', x.product, x.status, getEffectiveExecutive(x), getEffectiveReferrer(x), (x.tags || []).join('; '), x.issue, x.resolution]));
+      const csv = rows.map(r => r.map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `oftalmocrm_historial_${todayISO()}.csv`;
+      a.click();
+      showToast('Historial CSV descargado');
+    });
+
+    // Arrancar
+    async function saveRecord(colName, data, id = null, silent = false) {
+      const finalId = id || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'id_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7));
+      const payload = { ...data, id: finalId };
+      const idx = state[colName].findIndex(x => x.id === finalId);
+      if (idx >= 0) state[colName][idx] = payload;
+      else state[colName].push(payload);
+      sortState();
+      await idbPut(colName, payload);
+      if (cloudAvailable && db && currentUser) {
+        try {
+          const toCloud = { ...data };
+          delete toCloud.id;
+          await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, colName, finalId), toCloud, { merge: true });
+        } catch (err) {
+          console.error('Error guardando en la nube:', err);
+          setSyncBadge('local');
+        }
+      }
+      if (!silent) showToast(id ? 'Registro actualizado' : 'Registro creado');
+      return finalId;
+    }
+
+    async function deleteRecord(colName, id) {
+      state[colName] = state[colName].filter(x => x.id !== id);
+      await idbDelete(colName, id);
+      const relatedPhotos = state.photos.filter(p => p.recordId === id);
+      for (const ph of relatedPhotos) await deletePhoto(ph.id);
+      if (cloudAvailable && db && currentUser) {
+        try {
+          await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, colName, id));
+        } catch (err) { console.error('Error eliminando en la nube:', err); }
+      }
+      showToast('Registro eliminado');
+      render();
+    }
+
+    async function savePhoto(recordId, recordType, dataUrl) {
+      const photoId = (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'ph_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7));
+      const photoObj = { id: photoId, recordId, recordType, dataUrl, createdAt: new Date().toISOString() };
+      state.photos.push(photoObj);
+      await idbPut('registro_fotos', photoObj);
+      if (cloudAvailable && db && currentUser) {
+        try {
+          await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'registro_fotos', photoId), photoObj);
+        } catch (err) { console.error('Error guardando foto:', err); }
+      }
+      return photoId;
+    }
+
+    async function deletePhoto(photoId) {
+      state.photos = state.photos.filter(p => p.id !== photoId);
+      await idbDelete('registro_fotos', photoId);
+      if (cloudAvailable && db && currentUser) {
+        try {
+          await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'registro_fotos', photoId));
+        } catch (err) { console.error('Error eliminando foto:', err); }
+      }
+    }
+
+    function getRecordPhotos(record) {
+      if (!record) return [];
+      return state.photos.filter(p => p.recordId === record.id);
+    }
+
+    function getAllTags() {
+      const set = new Set();
+      [...state.clients, ...state.advisories, ...state.supports].forEach(r => (r.tags || []).forEach(t => set.add(t)));
+      return [...set].sort((a, b) => a.localeCompare(b));
+    }
+
+    function renderTagChips(tags) {
+      if (!tags || !tags.length) return '';
+      return `<div class="flex flex-wrap gap-1 mt-2">${tags.map(t => `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium">#${escapeHtml(t)}</span>`).join('')}</div>`;
+    }
+
+    function statusBadge(status) {
+      const map = {
+        'Inicio': 'bg-sky-100 text-sky-800 border-sky-200',
+        'Parcial': 'bg-amber-100 text-amber-800 border-amber-200',
+        'En seguimiento': 'bg-cyan-100 text-cyan-800 border-cyan-200',
+        'Resuelto': 'bg-emerald-100 text-emerald-800 border-emerald-200',
+        'Pausado': 'bg-slate-200 text-slate-700 border-slate-300'
+      };
+      const cls = map[status] || map['Inicio'];
+      return `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold border ${cls}">${escapeHtml(status || 'Inicio')}</span>`;
+    }
+
+    function renderStageSummaryBar(items, activeStage, fnName) {
+      return `
+        <div class="flex flex-wrap gap-2">
+          <button onclick="${fnName}('')" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${!activeStage ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">Todos (${items.length})</button>
+          ${STAGES.map(st => {
+            const count = items.filter(x => x.status === st).length;
+            const active = activeStage === st;
+            return `<button onclick="${fnName}('${st}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${active ? 'bg-cyan-600 text-white border-cyan-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">${st} (${count})</button>`;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    window.quickChangeStage = async function(colName, id, newStatus) {
+      const record = state[colName].find(x => x.id === id);
+      if (!record || record.status === newStatus) return;
+      const history = Array.isArray(record.history) ? [...record.history] : [];
+      history.push({ date: nowLabel(), text: `Estadio cambiado a: ${newStatus}` });
+      const updated = { ...record, status: newStatus, history };
+      delete updated.id;
+      await saveRecord(colName, updated, id, true);
+      showToast(`Estadio actualizado a "${newStatus}"`);
+      render();
+    };
+
+    initDataLayer();
+  </script>
+</body>
+</html>
